@@ -1,0 +1,19 @@
+"""Configuração do adaptador. Nada de URL vinda da requisição: allowlist fixa."""
+from __future__ import annotations
+
+SIPAM_BASE_URL = "https://panorama.sipam.gov.br/painel-do-fogo/api"
+
+# Só estas rotas podem ser chamadas pelo adaptador.
+DETECTION_PATHS = ("/v1/focos/censipam", "/v1/focos/firms", "/v1/focos/goes")
+DEFAULT_DETECTION_PATH = "/v1/focos/censipam"
+
+FETCH_TIMEOUT_SECONDS = 25.0
+CACHE_TTL_SECONDS = 300
+
+DEFAULT_HOURS = 12
+MIN_HOURS = 1
+MAX_HOURS = 72
+
+USER_AGENT = "Fogo-em-Foco/0.1 (portfolio; contato via GitHub)"
+
+DEV_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173")

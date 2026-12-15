@@ -1,0 +1,898 @@
+[
+{
+"id": 348580901,
+"bright_ti4": 344.4700012207031,
+"bright_ti5": 307.2900085449219,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1627",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 37.38999938964844,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T16:27:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-46.10166,
+-2.05641
+]
+}
+},
+{
+"id": 348568029,
+"bright_ti4": 305.1099853515625,
+"bright_ti5": 291.239990234375,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0444",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 1.0499999523162842,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T04:44:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-44.96301,
+-3.07219
+]
+}
+},
+{
+"id": 348568077,
+"bright_ti4": 307.07000732421875,
+"bright_ti5": 291.2099914550781,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0444",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 2.690000057220459,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T04:44:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-53.13314,
+-2.03006
+]
+}
+},
+{
+"id": 348582528,
+"bright_ti4": 338.9599914550781,
+"bright_ti5": 286.19000244140625,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1724",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 3.0399999618530273,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T17:24:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-46.5342,
+-4.02093
+]
+}
+},
+{
+"id": 348581405,
+"bright_ti4": 349.8399963378906,
+"bright_ti5": 307.5899963378906,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1623",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 18.280000686645508,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T16:23:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-41.2995,
+-16.67254
+]
+}
+},
+{
+"id": 348567678,
+"bright_ti4": 306.92999267578125,
+"bright_ti5": 294.80999755859375,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0444",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 0.7699999809265137,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T04:44:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-46.50129,
+-1.39125
+]
+}
+},
+{
+"id": 348572093,
+"bright_ti4": 307.2200012207031,
+"bright_ti5": 289.3399963378906,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0527",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 0.9399999976158142,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T05:27:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-51.70411,
+-0.62552
+]
+}
+},
+{
+"id": 348567267,
+"bright_ti4": 311.010009765625,
+"bright_ti5": 292.6199951171875,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0353",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 3.4100000858306885,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T03:53:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-48.8114,
+-22.54102
+]
+}
+},
+{
+"id": 348567933,
+"bright_ti4": 311.5799865722656,
+"bright_ti5": 292.0299987792969,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0444",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 2.8299999237060547,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T04:44:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-50.09883,
+-2.04098
+]
+}
+},
+{
+"id": 348583328,
+"bright_ti4": 338.5400085449219,
+"bright_ti5": 300.739990234375,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1724",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 6.519999980926514,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T17:24:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-55.36397,
+-1.6013
+]
+}
+},
+{
+"id": 348567692,
+"bright_ti4": 312.6600036621094,
+"bright_ti5": 292.2099914550781,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0444",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 2.3399999141693115,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T04:44:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-51.70302,
+-0.62459
+]
+}
+},
+{
+"id": 348600152,
+"bright_ti4": 333.3299865722656,
+"bright_ti5": 288.6199951171875,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1802",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 6.119999885559082,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T18:02:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-55.85098,
+-20.39125
+]
+}
+},
+{
+"id": 348572387,
+"bright_ti4": 308.3699951171875,
+"bright_ti5": 291.7200012207031,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0527",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 2.4700000286102295,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T05:27:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-56.41446,
+-2.52913
+]
+}
+},
+{
+"id": 348580408,
+"bright_ti4": 334.760009765625,
+"bright_ti5": 297.17999267578125,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1625",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 42.779998779296875,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T16:25:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-46.83459,
+-3.75253
+]
+}
+},
+{
+"id": 348568131,
+"bright_ti4": 329.7799987792969,
+"bright_ti5": 292.239990234375,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0444",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 2.75,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T04:44:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-46.59016,
+-3.18918
+]
+}
+},
+{
+"id": 348580871,
+"bright_ti4": 336.9100036621094,
+"bright_ti5": 296.4599914550781,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1627",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 9.960000038146973,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T16:27:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-47.90374,
+-2.36093
+]
+}
+},
+{
+"id": 348581277,
+"bright_ti4": 336.70001220703125,
+"bright_ti5": 301.19000244140625,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1627",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 10.390000343322754,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T16:27:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-51.67691,
+-0.53285
+]
+}
+},
+{
+"id": 348572396,
+"bright_ti4": 308.7699890136719,
+"bright_ti5": 292.80999755859375,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0527",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 2.0199999809265137,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T05:27:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-56.47961,
+-2.65639
+]
+}
+},
+{
+"id": 348568439,
+"bright_ti4": 330.0199890136719,
+"bright_ti5": 290.6099853515625,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0444",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 2.559999942779541,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T04:44:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-46.55853,
+-4.018
+]
+}
+},
+{
+"id": 348568121,
+"bright_ti4": 326.3900146484375,
+"bright_ti5": 276.6499938964844,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0444",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 2.069999933242798,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T04:44:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-43.55533,
+-3.63133
+]
+}
+},
+{
+"id": 348572112,
+"bright_ti4": 305.3500061035156,
+"bright_ti5": 289.760009765625,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0527",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 9.489999771118164,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T05:27:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-51.72205,
+-0.67243
+]
+}
+},
+{
+"id": 348573565,
+"bright_ti4": 352.2099914550781,
+"bright_ti5": 303.19000244140625,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1543",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 6.579999923706055,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T15:43:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-40.57051,
+-4.52718
+]
+}
+},
+{
+"id": 348567287,
+"bright_ti4": 334.3800048828125,
+"bright_ti5": 297.9800109863281,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0347",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 7.579999923706055,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T03:47:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-38.85971,
+-3.59573
+]
+}
+},
+{
+"id": 348582693,
+"bright_ti4": 355.4100036621094,
+"bright_ti5": 293.45001220703125,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1724",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 9.550000190734863,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T17:24:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-51.91772,
+-3.60925
+]
+}
+},
+{
+"id": 348580851,
+"bright_ti4": 348.17999267578125,
+"bright_ti5": 300.9100036621094,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1627",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 8.109999656677246,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T16:27:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-46.47338,
+-2.17784
+]
+}
+},
+{
+"id": 348598529,
+"bright_ti4": 338.95001220703125,
+"bright_ti5": 298.0799865722656,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1804",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 4.860000133514404,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T18:04:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-63.44349,
+-16.66441
+]
+}
+},
+{
+"id": 348567564,
+"bright_ti4": 308.7099914550781,
+"bright_ti5": 274.4599914550781,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0448",
+"satellite": "N20",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 6.599999904632568,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T04:48:00Z",
+"satelite": "NOAA-20",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-65.20804,
+-16.12053
+]
+}
+},
+{
+"id": 348573028,
+"bright_ti4": 325.1000061035156,
+"bright_ti5": 282.0,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "0532",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 2.0399999618530273,
+"daynight": "N",
+"dt_aquisicao": "2026-12-14T05:32:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-63.19792,
+-17.30113
+]
+}
+},
+{
+"id": 348597616,
+"bright_ti4": 339.3500061035156,
+"bright_ti5": 297.5,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1805",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 8.130000114440918,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T18:05:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-66.29501,
+-13.26283
+]
+}
+},
+{
+"id": 348599000,
+"bright_ti4": 337.69000244140625,
+"bright_ti5": 303.8399963378906,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1804",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 16.940000534057617,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T18:04:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"crs": {
+"type": "name",
+"properties": {
+"name": "EPSG:4674"
+}
+},
+"coordinates": [
+-67.31453,
+-14.20041
+]
+}
+},
+{
+"id": 999999001,
+"bright_ti4": 344.4700012207031,
+"bright_ti5": 307.2900085449219,
+"scan": 0.3700000047683716,
+"track": 0.3700000047683716,
+"acq_date": "2026-12-14",
+"acq_time": "1627",
+"satellite": "N21",
+"confidence": "n",
+"version": "2.0CENSIPAM",
+"frp": 37.38999938964844,
+"daynight": "D",
+"dt_aquisicao": "2026-12-14T16:27:00Z",
+"satelite": "NOAA-21",
+"geom": {
+"type": "Point",
+"coordinates": [
+"x",
+2
+]
+}
+},
+{
+"id": 999999002
+}
+]
