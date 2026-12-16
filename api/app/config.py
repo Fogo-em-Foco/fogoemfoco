@@ -7,7 +7,8 @@ SIPAM_BASE_URL = "https://panorama.sipam.gov.br/painel-do-fogo/api"
 DETECTION_PATHS = ("/v1/focos/censipam", "/v1/focos/firms", "/v1/focos/goes")
 DEFAULT_DETECTION_PATH = "/v1/focos/censipam"
 
-FETCH_TIMEOUT_SECONDS = 25.0
+# A fonte SIPAM pode levar mais de um minuto no handshake TLS; cortar cedo demais devolve 503.
+FETCH_TIMEOUT_SECONDS = 120.0
 CACHE_TTL_SECONDS = 300
 
 DEFAULT_HOURS = 12
