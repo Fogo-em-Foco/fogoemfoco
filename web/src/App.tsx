@@ -30,18 +30,52 @@ function topState(hotspots: Hotspot[]) {
   return { state, count, states: counts.size }
 }
 
+function confidenceLabel(code: string): string {
+  const map: Record<string, string> = {
+    n: 'Baixa',
+    l: 'Baixa',
+    m: 'Média',
+    h: 'Alta',
+    i: 'Baixa',
+  }
+  return map[code.toLowerCase()] ?? code
+}
+
 function App() {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<ReturnType<typeof createGlobe> | null>(null)
   const dataRef = useRef<Hotspot[]>([])
-  const [attempt, setAttempt] = useState(0)
-  const data = useHotspots(WINDOW_HOURS, attempt)
+
+  const [selectedHotspot, setSelectedHotspot] = useState<Hotspot | null>(null)
+  const [curiosityIndex, setCuriosityIndex] = useState(0)
+  const data = useHotspots(WINDOW_HOURS)
 
   if (data.status === 'ready') dataRef.current = data.hotspots
 
+  const hotspots = data.status === 'ready' ? data.hotspots : []
+
+  const curiosities = useMemo(() => {
+    if (hotspots.length === 0) return []
+    const byState = new Map<string, number>()
+    for (const spot of hotspots) byState.set(spot.state, (byState.get(spot.state) ?? 0) + 1)
+    const topState = [...byState.entries()].sort((a, b) => b[1] - a[1])[0]
+    const maxFrp = Math.max(...hotspots.map((s) => s.frp))
+    const satCount = new Set(hotspots.map((s) => s.satellite)).size
+    const now = Date.now()
+    const lastDay = hotspots.filter((s) => now - new Date(s.acquiredAt).getTime() < 24 * 3_600_000).length
+
+    return [
+      `Maior potência radiativa: ${maxFrp.toFixed(1)} MW`,
+      `Estado com mais focos: ${topState?.[0]} (${topState?.[1]} detecções)`,
+      `${satCount} satélites diferentes enviando dados`,
+      `${lastDay} detecções nas últimas 24 horas`,
+      `Cobertura em ${new Set(hotspots.map((s) => s.state)).size} estados brasileiros`,
+    ]
+  }, [hotspots])
+
   useEffect(() => {
     if (!containerRef.current) return
-    const map = createGlobe(containerRef.current, () => dataRef.current)
+    const map = createGlobe(containerRef.current, () => dataRef.current, (spot) => setSelectedHotspot(spot))
     mapRef.current = map
     return () => {
       mapRef.current = null
@@ -52,6 +86,12 @@ function App() {
   useEffect(() => {
     if (mapRef.current && data.status === 'ready') updateHotspots(mapRef.current, data.hotspots)
   }, [data])
+
+  useEffect(() => {
+    if (curiosities.length === 0) return
+    const timer = setInterval(() => setCuriosityIndex((i) => (i + 1) % curiosities.length), 10_000)
+    return () => clearInterval(timer)
+  }, [curiosities.length])
 
   const stats = useMemo(() => {
     if (data.status !== 'ready') return null
@@ -73,20 +113,31 @@ function App() {
   }, [data])
 
   const loading = data.status === 'loading'
-  const failed = data.status === 'error'
-  const empty = stats?.total === 0
+
 
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-dot" aria-hidden="true" />
-          <span className="brand-name">Fogo-em-Foco</span>
+          <span className="brand-name">FOGO EM FOCO</span>
+          <span className="brand-desc">Detecções de focos de calor no Brasil · SIPAM</span>
         </div>
-        <span className={`badge ${failed ? 'badge-warn' : ''}`}>
-          {failed ? 'fonte indisponível' : 'ao vivo · SIPAM'}
-        </span>
       </header>
+
+      <section className="top-right-card" aria-label="Última detecção e totais">
+        <div className="top-right-row">
+          <span className="top-right-big">
+            {loading ? '…' : (stats?.total.toLocaleString('pt-BR') ?? '—')}
+          </span>
+          detecções de possíveis queimadas no Brasil
+        </div>
+        <div className="top-right-row">
+          Atualizado pela última vez às{' '}
+          <span className="top-right-time">
+            {loading ? '…' : (stats?.lastClock ?? '—')}
+          </span>
+        </div>
+      </section>
 
       <div className="globe" ref={containerRef} aria-label="Globo com focos de calor no Brasil" />
 
@@ -106,46 +157,57 @@ function App() {
         </ul>
       </section>
 
-      <section className="panel" aria-label="Resumo das detecções">
-        <div className="panel-row">
-          <span className="panel-label">Focos · {WINDOW_HOURS} h</span>
-          <span className="panel-value">{loading ? '…' : (stats?.total.toLocaleString('pt-BR') ?? '—')}</span>
-        </div>
-        <div className="panel-row">
-          <span className="panel-label">Estado com mais focos</span>
-          <span className="panel-value">
-            {loading || !stats ? '…' : stats.state}
-            {stats && <em>{stats.stateCount.toLocaleString('pt-BR')}</em>}
-          </span>
-        </div>
-        <div className="panel-row">
-          <span className="panel-label">Última detecção</span>
-          <span className="panel-value">
-            {loading ? '…' : (stats?.lastClock ?? '—')}
-            {stats?.ageHours != null && <em>{stats.stale ? `parado há ${Math.round(stats.ageHours)} h` : 'atualizado'}</em>}
-          </span>
-        </div>
+      {curiosities.length > 0 && (
+        <section className="curiosity curiosity-bottom-left" aria-label="Curiosidade dos dados">
+          <span className="curiosity-label">Curiosidade dos dados <span className="curiosity-note">(atualiza a cada 10 s)</span></span>
+          <span className="curiosity-text">{curiosities[curiosityIndex]}</span>
+        </section>
+      )}
 
-        {failed && (
-          <p className="panel-note panel-error">
-            Não consegui falar com a fonte agora. {data.message}.
-            <button type="button" className="panel-retry" onClick={() => setAttempt((value) => value + 1)}>
-              tentar de novo
-            </button>
+      {selectedHotspot && (
+        <section className="hotspot-detail hotspot-detail-light" aria-label="Detalhes do foco selecionado">
+          <h2 className="hotspot-detail-title">{`Foco #${selectedHotspot.id}`}</h2>
+          <button
+            type="button"
+            className="hotspot-detail-close"
+            aria-label="Fechar"
+            onClick={() => setSelectedHotspot(null)}
+          >
+            ✕
+          </button>
+          <div className="hotspot-detail-body">
+            <div className="detail-row">
+              <span className="detail-label">Estado</span>
+              <span className="detail-value">{selectedHotspot.state}</span>
+            </div>
+            <div className="detail-row">
+              <span className="detail-label">Potência radiativa (FRP)</span>
+              <span className="detail-value">{selectedHotspot.frp.toFixed(1)} MW</span>
+            </div>
+            <div className="detail-row">
+              <span className="detail-label">Satélite</span>
+              <span className="detail-value">{selectedHotspot.satellite}</span>
+            </div>
+            <div className="detail-row">
+              <span className="detail-label">Confiança</span>
+              <span className="detail-value">{confidenceLabel(selectedHotspot.confidence)}</span>
+            </div>
+            <div className="detail-row">
+              <span className="detail-label">Detectado em</span>
+              <span className="detail-value">{dateTime.format(new Date(selectedHotspot.acquiredAt))}</span>
+            </div>
+            <div className="detail-row">
+              <span className="detail-label">Coordenada</span>
+              <span className="detail-value">
+                {selectedHotspot.lat.toFixed(4)}°S, {Math.abs(selectedHotspot.lon).toFixed(4)}°O
+              </span>
+            </div>
+          </div>
+          <p className="hotspot-detail-note">
+            Detecção de satélite, não incêndio confirmado. Coordenada é estimativa de pixel.
           </p>
-        )}
-
-        {!failed && stats && (
-          <p className="panel-note">
-            {empty
-              ? `Nenhuma detecção nas últimas ${WINDOW_HOURS} h. A fonte pode estar sem novas passagens.`
-              : `${stats.total.toLocaleString('pt-BR')} de ${stats.sourceTotal.toLocaleString('pt-BR')} detecções da fonte ficaram dentro do Brasil, em ${stats.states} estados.`}
-            {' '}Detecções de satélite, não incêndios confirmados. A coordenada é uma estimativa de pixel.
-          </p>
-        )}
-
-        {loading && <p className="panel-note">Consultando a fonte SIPAM…</p>}
-      </section>
+        </section>
+      )}
     </div>
   )
 }
