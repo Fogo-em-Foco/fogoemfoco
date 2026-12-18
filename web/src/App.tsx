@@ -119,8 +119,11 @@ function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-name">FOGO EM FOCO</span>
-          <span className="brand-desc">Detecções de focos de calor no Brasil · SIPAM</span>
+          <img className="brand-mark" src="/logo.svg" alt="" width={40} height={40} />
+          <div className="brand-text">
+            <span className="brand-name">FOGO EM FOCO</span>
+            <span className="brand-desc">Detecções de focos de calor no Brasil · SIPAM</span>
+          </div>
         </div>
       </header>
 

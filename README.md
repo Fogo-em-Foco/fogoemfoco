@@ -1,4 +1,4 @@
-# Fogo-em-Foco
+# Fogo em Foco
 
 Site de observação de focos de calor detectados por satélite no Brasil, sobre um globo interativo.
 
