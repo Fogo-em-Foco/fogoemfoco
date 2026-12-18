@@ -7,24 +7,55 @@ export type DataState =
   | { status: 'ready'; meta: HotspotsMeta; hotspots: Hotspot[] }
   | { status: 'error'; message: string }
 
-export function useHotspots(hours: number, nonce = 0): DataState {
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000
+
+export function useHotspots(
+  hours: number,
+  nonce = 0,
+  refreshMs = REFRESH_INTERVAL_MS,
+): DataState {
   const [state, setState] = useState<DataState>({ status: 'loading' })
 
   useEffect(() => {
-    const controller = new AbortController()
-    setState({ status: 'loading' })
+    let controller = new AbortController()
+    let timer: number | undefined
+    let cancelled = false
 
-    fetchHotspots({ hours, signal: controller.signal })
-      .then((response) => {
+    async function load(initial: boolean) {
+      controller.abort()
+      controller = new AbortController()
+      const { signal } = controller
+
+      if (initial) setState({ status: 'loading' })
+
+      try {
+        const response = await fetchHotspots({ hours, signal })
+        if (cancelled || signal.aborted) return
         setState({ status: 'ready', meta: response.meta, hotspots: response.hotspots })
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        setState({ status: 'error', message: error instanceof Error ? error.message : 'falha ao carregar' })
-      })
+      } catch (error: unknown) {
+        if (cancelled || signal.aborted) return
+        // Numa atualização em segundo plano, mantém os dados anteriores na tela.
+        setState((previous) => {
+          if (!initial && previous.status === 'ready') return previous
+          return {
+            status: 'error',
+            message: error instanceof Error ? error.message : 'falha ao carregar',
+          }
+        })
+      }
+    }
 
-    return () => controller.abort()
-  }, [hours, nonce])
+    void load(true)
+    timer = window.setInterval(() => {
+      void load(false)
+    }, refreshMs)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      controller.abort()
+    }
+  }, [hours, nonce, refreshMs])
 
   return state
 }
