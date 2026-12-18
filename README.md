@@ -1,52 +1,51 @@
 # Fogo em Foco
 
-Site de observação de focos de calor detectados por satélite no Brasil, sobre um globo interativo.
+**A satellite-powered website that turns heat detections into an interactive 3D globe of fires across Brazil.**
 
-- Fonte de detecções: API SIPAM/CENSIPAM (única, conforme DEC-004).
-- Cartografia: tiles OpenFreeMap com style próprio (`web/public/style.json`).
-- Dados reais, filtrados para o Brasil, normalizados pelo adaptador em `api/`.
+> **Live site:** not published yet. The public URL will be added here once the site is deployed. There is nothing to install or run to visit it: it works in a web browser.
 
-## Rodar
+## What you see
 
-Dois processos em desenvolvimento:
+Fogo em Foco opens on a 3D globe centered on Brazil. Each dot marks a heat detection recorded by a satellite in the last 24 hours.
 
-```bash
-cd app/api && uv run uvicorn app.main:app --port 8000
-cd app/web && npm run dev      # http://localhost:5173 (proxy /api -> 8000)
+- **Dot size and color** show the fire radiative power (FRP, in megawatts), a measure of how much energy the detection is radiating. The legend on the page lists the bands.
+- **Top-right card** shows the total number of detections, the state with the most detections, and when the latest one was recorded (São Paulo time).
+- **Click any dot** to open its details: state, FRP, satellite, confidence, detection time and approximate coordinates.
+- **Data trivia** at the bottom left rotates through quick facts computed from the current set of detections, such as the highest FRP or how many satellites are reporting.
+
+## Where the data comes from
+
+Detections come exclusively from the public **SIPAM/CENSIPAM** API (the satellite heat-focus service of Brazil's Amazon Protection System). The site's backend filters the results to Brazil and normalizes them for the map. The basemap tiles come from **OpenFreeMap**.
+
+A few things worth knowing:
+
+- A **heat detection is not a confirmed fire**. It is a thermal anomaly spotted from orbit.
+- The **coordinates are estimates** based on the satellite pixel that recorded the heat.
+- FRP is not a measure of fire severity, risk or size.
+- The API response is cached for **5 minutes**, and the site loads the latest available data when you open or reload it.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[SIPAM/CENSIPAM API] --> B[Backend adapter]
+    B --> C[Filtered to Brazil and normalized]
+    C --> D[Interactive 3D globe in the browser]
+    E[OpenFreeMap tiles] --> D
 ```
 
-Ou um processo só, servindo o build:
+| Layer | What it does | Built with |
+|---|---|---|
+| Frontend | Renders the globe, points, legend and detail card | React, TypeScript, MapLibre GL JS |
+| Backend | Fetches SIPAM data, validates and filters it, serves a compact JSON API | FastAPI (Python) |
+| Packaging | One container serves the website and the API from the same address | Docker |
 
-```bash
-cd app/web && npm run build
-cd ../api && uv run uvicorn app.main:app --port 8000   # http://127.0.0.1:8000
-```
+## Project links
 
-## Testes
+- Organization: [Fogo-em-Foco](https://github.com/Fogo-em-Foco)
+- Repository: [Fogo-em-Foco/fogoemfoco](https://github.com/Fogo-em-Foco/fogoemfoco)
+- Live site: not published yet
 
-```bash
-cd app/api && uv run pytest
-cd app/web && npm run build   # inclui checagem de tipos
-```
+## Note on the interface
 
-## Contrato
-
-`GET /api/focos?hours=24` ou `GET /api/focos?date=2026-12-13`
-
-```json
-{
-  "meta": { "source": "SIPAM/CENSIPAM", "generatedAt": "...", "lastDetectionAt": "...",
-            "totalSource": 7587, "totalBrazil": 5382, "isSample": false },
-  "hotspots": [{ "id": 1, "frp": 6.12, "state": "PA", "satellite": "NOAA-21",
-                 "confidence": "n", "acquiredAt": "...", "lon": -48.5, "lat": -3.2, "frpBand": 2 }]
-}
-```
-
-`hours` vai de 1 a 72; `date` é `YYYY-MM-DD` e não pode ser combinado com `hours`. A resposta tem cache de 5 minutos.
-
-## Regras que não mudam sem aprovação
-
-- Chamar só rotas da allowlist em `api/app/config.py`, nunca uma URL recebida na requisição.
-- Detecção não é incêndio confirmado; a coordenada é estimativa de pixel.
-- Cor e tamanho vêm do FRP (MW), não de "severidade".
-- Sem banco, sem fila, sem ingestão agendada na primeira versão.
+The website is in Brazilian Portuguese, since its audience is people following fires in Brazil. This README is in English for an international audience.
