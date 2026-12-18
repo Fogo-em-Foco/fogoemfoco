@@ -103,15 +103,6 @@ body {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 10px;
-}
-
-.brand-mark {
-  width: 40px;
-  height: 40px;
-  display: block;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(28, 27, 26, 0.16);
 }
 
 .brand-text {
