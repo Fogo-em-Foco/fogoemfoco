@@ -1,0 +1,4 @@
+.git
+api/.venv
+api/tests
+web/node_modules
