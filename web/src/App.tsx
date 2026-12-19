@@ -32,13 +32,15 @@ function topState(hotspots: Hotspot[]) {
 
 function confidenceLabel(code: string): string {
   const map: Record<string, string> = {
-    n: 'Baixa',
     l: 'Baixa',
-    m: 'Média',
+    n: 'Nominal',
     h: 'Alta',
-    i: 'Baixa',
   }
   return map[code.toLowerCase()] ?? code
+}
+
+function latitudeLabel(lat: number): string {
+  return `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}`
 }
 
 function App() {
@@ -227,7 +229,7 @@ function App() {
             <div className="detail-row">
               <span className="detail-label">Coordenada</span>
               <span className="detail-value">
-                {selectedHotspot.lat.toFixed(4)}°S, {Math.abs(selectedHotspot.lon).toFixed(4)}°O
+                {latitudeLabel(selectedHotspot.lat)}, {Math.abs(selectedHotspot.lon).toFixed(4)}°O
               </span>
             </div>
           </div>
