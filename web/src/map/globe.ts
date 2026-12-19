@@ -55,7 +55,7 @@ export function createGlobe(
   })
 
   map.touchZoomRotate.enableRotation()
-  map.addControl(new AttributionControl({ compact: true }), 'bottom-left')
+  map.addControl(new AttributionControl({ compact: false }), 'bottom-left')
 
   map.on('load', () => {
     map.addSource('hotspots', { type: 'geojson', data: toFeatureCollection(getHotspots()) })

@@ -152,13 +152,6 @@ body {
   outline-offset: -2px;
 }
 
-/* Em telas estreitas o cartão de totais cobre o cabeçalho; os ícones descem para não ficar atrás dele. */
-@media (max-width: 480px) {
-  .brand-links {
-    margin-top: 50px;
-  }
-}
-
 .badge {
   font-size: 11px;
   letter-spacing: 0.04em;
@@ -274,8 +267,19 @@ body {
   border-radius: 50%;
 }
 
-.maplibregl-ctrl-attrib {
-  display: none;
+/* Crédito obrigatório do mapa: uma linha discreta abaixo dos cartões inferiores. */
+.maplibregl-ctrl-bottom-left > .maplibregl-ctrl-attrib {
+  margin: 0 0 5px 22px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(246, 245, 242, 0.8);
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--ink-soft);
+}
+
+.maplibregl-ctrl-attrib a {
+  color: inherit;
 }
 
 @media (max-width: 760px) {
@@ -440,6 +444,19 @@ body {
   font-size: 10px;
   color: #75757e;
   line-height: 1.4;
+}
+
+/* Só onde o cartão de totais não cabe ao lado do cabeçalho: ele desce, e o detalhe abre alinhado a ele. */
+@media (max-width: 620px) {
+  .top-right-card {
+    top: 88px;
+    right: 20px;
+    max-width: calc(100% - 40px);
+  }
+
+  .hotspot-detail {
+    top: 88px;
+  }
 }
 
 @keyframes fadeIn {
