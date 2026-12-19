@@ -125,6 +125,40 @@ body {
   color: var(--ink-soft);
 }
 
+/* Margem negativa alinha o ícone de 18px, centrado em 32px, à borda do texto. */
+.brand-links {
+  display: flex;
+  margin: -3px 0 0 -7px;
+}
+
+.brand-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--ink-soft);
+  pointer-events: auto;
+}
+
+.brand-link:hover {
+  color: var(--ink);
+}
+
+.brand-link:focus-visible {
+  color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Em telas estreitas o cartão de totais cobre o cabeçalho; os ícones descem para não ficar atrás dele. */
+@media (max-width: 480px) {
+  .brand-links {
+    margin-top: 50px;
+  }
+}
+
 .badge {
   font-size: 11px;
   letter-spacing: 0.04em;
