@@ -7,7 +7,6 @@ import type { Hotspot } from './data/types'
 import { createGlobe, updateHotspots } from './map/globe'
 
 const WINDOW_HOURS = 24
-const STALE_AFTER_HOURS = 3
 
 const dateTime = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo',
@@ -52,19 +51,15 @@ function App() {
   const [curiosityIndex, setCuriosityIndex] = useState(0)
   const data = useHotspots(WINDOW_HOURS)
 
-  if (data.status === 'ready') dataRef.current = data.hotspots
-
-  const hotspots = data.status === 'ready' ? data.hotspots : []
-
   const curiosities = useMemo(() => {
-    if (hotspots.length === 0) return []
+    if (data.status !== 'ready' || data.hotspots.length === 0) return []
+    const { hotspots, receivedAt } = data
     const byState = new Map<string, number>()
     for (const spot of hotspots) byState.set(spot.state, (byState.get(spot.state) ?? 0) + 1)
     const topState = [...byState.entries()].sort((a, b) => b[1] - a[1])[0]
     const maxFrp = Math.max(...hotspots.map((s) => s.frp))
     const satCount = new Set(hotspots.map((s) => s.satellite)).size
-    const now = Date.now()
-    const lastDay = hotspots.filter((s) => now - new Date(s.acquiredAt).getTime() < 24 * 3_600_000).length
+    const lastDay = hotspots.filter((s) => receivedAt - new Date(s.acquiredAt).getTime() < 24 * 3_600_000).length
 
     return [
       `Maior potência radiativa: ${maxFrp.toFixed(1)} MW`,
@@ -73,7 +68,7 @@ function App() {
       `${lastDay} detecções nas últimas 24 horas`,
       `Cobertura em ${new Set(hotspots.map((s) => s.state)).size} estados brasileiros`,
     ]
-  }, [hotspots])
+  }, [data])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -86,7 +81,10 @@ function App() {
   }, [])
 
   useEffect(() => {
-    if (mapRef.current && data.status === 'ready') updateHotspots(mapRef.current, data.hotspots)
+    if (data.status !== 'ready') return
+    // O mapa lê esta ref ao terminar de carregar, caso os dados cheguem antes dele.
+    dataRef.current = data.hotspots
+    if (mapRef.current) updateHotspots(mapRef.current, data.hotspots)
   }, [data])
 
   useEffect(() => {
@@ -99,7 +97,6 @@ function App() {
     if (data.status !== 'ready') return null
     const { state, count, states } = topState(data.hotspots)
     const last = data.meta.lastDetectionAt ? new Date(data.meta.lastDetectionAt) : null
-    const ageHours = last ? (Date.now() - last.getTime()) / 3_600_000 : null
 
     return {
       total: data.hotspots.length,
@@ -108,8 +105,6 @@ function App() {
       states,
       lastClock: last ? clock.format(last) : '—',
       lastFull: last ? dateTime.format(last) : '—',
-      ageHours,
-      stale: ageHours !== null && ageHours >= STALE_AFTER_HOURS,
       sourceTotal: data.meta.totalSource,
     }
   }, [data])
