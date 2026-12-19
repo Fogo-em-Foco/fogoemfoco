@@ -189,7 +189,7 @@ function App() {
 
       {curiosities.length > 0 && (
         <section className="curiosity curiosity-bottom-left" aria-label="Curiosidade dos dados">
-          <span className="curiosity-label">Curiosidade dos dados<span className="curiosity-note">(atualiza a cada 10 s)</span></span>
+          <span className="curiosity-label">Curiosidade dos dados<span className="curiosity-note">(Muda a cada 10 segundos)</span></span>
           <span className="curiosity-text">{curiosities[curiosityIndex]}</span>
         </section>
       )}
