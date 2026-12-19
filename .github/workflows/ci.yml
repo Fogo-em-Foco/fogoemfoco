@@ -23,6 +23,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
+          python-version: "3.12"
       - run: uv sync --frozen --group dev
       - run: uv run pytest -q
 
