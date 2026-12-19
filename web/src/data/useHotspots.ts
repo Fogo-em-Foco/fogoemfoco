@@ -4,7 +4,7 @@ import type { HotspotsMeta, Hotspot } from './types'
 
 export type DataState =
   | { status: 'loading' }
-  | { status: 'ready'; meta: HotspotsMeta; hotspots: Hotspot[] }
+  | { status: 'ready'; meta: HotspotsMeta; hotspots: Hotspot[]; receivedAt: number }
   | { status: 'error'; message: string }
 
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
@@ -31,7 +31,12 @@ export function useHotspots(
       try {
         const response = await fetchHotspots({ hours, signal })
         if (cancelled || signal.aborted) return
-        setState({ status: 'ready', meta: response.meta, hotspots: response.hotspots })
+        setState({
+          status: 'ready',
+          meta: response.meta,
+          hotspots: response.hotspots,
+          receivedAt: Date.now(),
+        })
       } catch (error: unknown) {
         if (cancelled || signal.aborted) return
         // Numa atualização em segundo plano, mantém os dados anteriores na tela.
