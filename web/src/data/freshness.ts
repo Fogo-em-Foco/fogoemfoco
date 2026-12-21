@@ -41,3 +41,10 @@ export function lastDetectionLabel(lastDetection: Date, now: number): string {
   if (isSameDayInSaoPaulo(lastDetection, new Date(now))) return `Última detecção às ${time}`
   return `Última detecção: ${dayMonth.format(lastDetection)} às ${time}`
 }
+
+/** Horário de uma carga: "às 14:35" se for de hoje; "em 20/12 às 23:50" se não. */
+export function loadedAtLabel(loadedAt: Date, now: number): string {
+  const time = clock.format(loadedAt)
+  if (isSameDayInSaoPaulo(loadedAt, new Date(now))) return `às ${time}`
+  return `em ${dayMonth.format(loadedAt)} às ${time}`
+}

@@ -113,6 +113,11 @@ body {
   border-left: 3px solid #b36b00;
 }
 
+/* Falha da fonte: cinza, não vermelho (vermelho no site é FRP alto). */
+.top-right-notice-error {
+  border-left: 3px solid #5a5650;
+}
+
 .brand {
   display: flex;
   flex-direction: row;

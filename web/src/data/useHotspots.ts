@@ -4,7 +4,9 @@ import type { HotspotsMeta, Hotspot } from './types'
 
 export type DataState =
   | { status: 'loading' }
-  | { status: 'ready'; meta: HotspotsMeta; hotspots: Hotspot[]; receivedAt: number }
+  // receivedAt: quando chegou a última resposta boa. refreshFailed: a última atualização
+  // em segundo plano falhou e os dados na tela são os dessa resposta anterior.
+  | { status: 'ready'; meta: HotspotsMeta; hotspots: Hotspot[]; receivedAt: number; refreshFailed: boolean }
   | { status: 'error'; message: string }
 
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
@@ -36,12 +38,17 @@ export function useHotspots(
           meta: response.meta,
           hotspots: response.hotspots,
           receivedAt: Date.now(),
+          refreshFailed: false,
         })
       } catch (error: unknown) {
         if (cancelled || signal.aborted) return
-        // Numa atualização em segundo plano, mantém os dados anteriores na tela.
+        // A mensagem crua ("Failed to fetch", detalhe da API) fica só no console.
+        console.warn('Falha ao carregar detecções:', error)
+        // Numa atualização em segundo plano, mantém os dados anteriores na tela e marca a falha.
         setState((previous) => {
-          if (!initial && previous.status === 'ready') return previous
+          if (!initial && previous.status === 'ready') {
+            return previous.refreshFailed ? previous : { ...previous, refreshFailed: true }
+          }
           return {
             status: 'error',
             message: error instanceof Error ? error.message : 'falha ao carregar',
