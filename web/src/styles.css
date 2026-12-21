@@ -95,8 +95,22 @@ body {
   font-weight: 700;
 }
 
-.top-right-time {
-  font-weight: 700;
+/* Região de status sempre montada (aria-live só anuncia mudanças num nó que já existe). */
+.top-right-status:empty {
+  display: none;
+}
+
+.top-right-notice {
+  margin: 6px 0 0;
+  padding: 4px 0 4px 8px;
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #3d3a35;
+}
+
+.top-right-notice-stale {
+  border-left: 3px solid #b36b00;
 }
 
 .brand {
