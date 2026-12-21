@@ -36,8 +36,8 @@ class DaySummary:
     by_frp_band: dict[str, int]
     is_complete: bool
     fetched_at: datetime
-    # Pontos do Brasil que a fonte entregou em ?data=D mas caem em outro dia de São Paulo.
-    # Não entram nos totais; ficam só no relatório do job para auditoria.
+    # Pontos do Brasil do começo de ?data=D (antes das 03:00Z) que pertencem a D-1 e são
+    # contados lá, pela cauda. Só para auditoria no relatório do job.
     outside_day: int = 0
 
 
@@ -60,23 +60,58 @@ def today_in_sao_paulo(now: datetime | None = None) -> date:
     return now.astimezone(SAO_PAULO).date()
 
 
-def aggregate(raw: list[dict], mask: BrazilMask, day: date, *, today: date, fetched_at: datetime) -> DaySummary:
-    """Recalcula o dia do zero a partir da resposta bruta. Nunca soma em cima do gravado."""
-    spots, total_source, invalid = normalize_counted(raw, mask)
-    if total_source and invalid / total_source > HISTORY_MAX_INVALID_SHARE:
+def _sp_day_of_raw(record: dict) -> date | None:
+    """Dia de São Paulo de um registro bruto, só para contar ``total_source``."""
+    try:
+        when = datetime.fromisoformat(str(record["dt_aquisicao"]).replace("Z", "+00:00"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when.astimezone(SAO_PAULO).date()
+
+
+def _validated(raw: list[dict], mask: BrazilMask) -> list:
+    spots, total, invalid = normalize_counted(raw, mask)
+    if total and invalid / total > HISTORY_MAX_INVALID_SHARE:
         # Schema da fonte mudou? Melhor falhar (linha gravada fica intacta) que gravar zero.
-        raise SipamError(f"formato inesperado: {invalid} de {total_source} registros inválidos")
+        raise SipamError(f"formato inesperado: {invalid} de {total} registros inválidos")
+    return spots
 
-    by_state: Counter[str] = Counter()
-    by_band: Counter[int] = Counter()
-    outside = 0
-    for spot in spots:
-        if spot.acquiredAt.astimezone(SAO_PAULO).date() != day:
-            outside += 1
-            continue
-        by_state[spot.state] += 1
-        by_band[frp_band(spot.frp)] += 1
 
+def aggregate(
+    raw_day: list[dict],
+    raw_next: list[dict],
+    mask: BrazilMask,
+    day: date,
+    *,
+    today: date,
+    fetched_at: datetime,
+) -> DaySummary:
+    """Recalcula o dia D de São Paulo do zero. Nunca soma em cima do gravado.
+
+    ``?data=`` da SIPAM é o dia UTC (medido em 2026-12-21: ``?data=2026-12-06``
+    começa às 02:58Z, que é 23:58 de 05/12 em São Paulo). O dia D de São Paulo vai
+    de D 03:00Z a D+1 03:00Z, então junta ``?data=D`` (sem o começo, que é de D-1)
+    com a cauda de ``?data=D+1`` (antes das 03:00Z).
+    """
+    day_spots = _validated(raw_day, mask)
+    next_spots = _validated(raw_next, mask)
+
+    def in_day(spot) -> bool:
+        return spot.acquiredAt.astimezone(SAO_PAULO).date() == day
+
+    # Começo de ?data=D (antes das 03:00Z): pertence a D-1 e é contado lá, pela cauda.
+    moved = sum(1 for spot in day_spots if not in_day(spot))
+    kept = [spot for spot in day_spots if in_day(spot)] + [spot for spot in next_spots if in_day(spot)]
+
+    by_state: Counter[str] = Counter(spot.state for spot in kept)
+    by_band: Counter[int] = Counter(frp_band(spot.frp) for spot in kept)
+
+    # Brutos recebidos que pertencem a D (registros sem horário legível de ?data=D ficam em D).
+    total_source = sum(1 for r in raw_day if _sp_day_of_raw(r) in (day, None)) + sum(
+        1 for r in raw_next if _sp_day_of_raw(r) == day
+    )
     total = sum(by_state.values())
     return DaySummary(
         date=day,
@@ -86,65 +121,105 @@ def aggregate(raw: list[dict], mask: BrazilMask, day: date, *, today: date, fetc
         by_frp_band={str(band): by_band.get(band, 0) for band in range(FRP_BAND_COUNT)},
         is_complete=day < today,
         fetched_at=fetched_at,
-        outside_day=outside,
+        outside_day=moved,
     )
 
 
-async def collect_day(
+async def fetch_utc_day(day: date, *, timeout: float = CRON_DAY_TIMEOUT_SECONDS) -> list[dict] | None:
+    """Busca ``?data=`` (um dia UTC). ``None`` quando a fonte respondeu 404.
+
+    Erros de rede, 5xx e formato inesperado sobem como ``SipamError``.
+    """
+    try:
+        return await fetch_detections(date=day.isoformat(), strict_404=True, timeout=timeout)
+    except SipamNotFound:
+        return None
+
+
+def build_day(
     day: date,
+    raw_day: list[dict] | None,
+    raw_next: list[dict] | None,
     mask: BrazilMask,
     *,
     today: date,
-    timeout: float = CRON_DAY_TIMEOUT_SECONDS,
+    fetched_at: datetime,
 ) -> DaySummary | None:
-    """Busca e agrega um dia.
+    """Monta o dia D a partir de ``?data=D`` e ``?data=D+1`` já buscados com sucesso.
 
-    Devolve ``None`` quando a fonte respondeu 404. Decisão do autor (2026-12-20):
-    404 nunca vira zero, porque na prática quer dizer alimentação parada, dado ainda
-    não ingerido ou dia fora da janela; um dia com zero detecções reais é
-    improvável, já que a fonte cobre mais que o Brasil. Erros de rede ou 5xx sobem
-    como ``SipamError``. Nos dois casos quem chama não grava nada.
+    - 404 em ``?data=D`` (``raw_day is None``): devolve ``None`` e nada é gravado.
+      Decisão do autor (2026-12-20): 404 nunca vira zero.
+    - 404 em ``?data=D+1`` (``raw_next is None``): NÃO é falha. Quer dizer que não há
+      pontos na cauda (D+1 antes das 03:00Z); o dia D é montado só com ``?data=D``.
+      Decisão do autor (2026-12-21).
+    - Erro de rede ou 5xx em qualquer um dos dois não chega aqui: quem chama não grava
+      o dia, para não gravar subcontagem.
     """
-    fetched_at = datetime.now(timezone.utc)
-    try:
-        raw = await fetch_detections(date=day.isoformat(), strict_404=True, timeout=timeout)
-    except SipamNotFound:
+    if raw_day is None:
         return None
-    return aggregate(raw, mask, day, today=today, fetched_at=fetched_at)
+    return aggregate(raw_day, raw_next or [], mask, day, today=today, fetched_at=fetched_at)
 
 
 async def run_daily(store: SummaryStore, mask: BrazilMask, *, today: date | None = None) -> list[DayResult]:
-    """Job diário: recalcula D-1..D-N em paralelo e faz upsert de cada dia que deu certo.
+    """Job diário: recalcula D-1..D-N e faz upsert de cada dia que deu certo.
 
-    404, falha ou prazo esgotado não tocam na linha existente; a próxima execução
-    tenta de novo (até D-3).
+    Busca em paralelo os dias UTC D-N..D-1+1 (uma vez cada, com prazo total por
+    busca) e monta cada dia de São Paulo com a cauda do dia seguinte. 404 em D,
+    falha em D ou D+1 e prazo esgotado não tocam na linha existente; a próxima
+    execução tenta de novo (até D-3).
     """
     today = today or today_in_sao_paulo()
     days = [today - timedelta(days=offset) for offset in range(1, CRON_LOOKBACK_DAYS + 1)]
+    utc_days = sorted({d for day in days for d in (day, day + timedelta(days=1))})
+    fetched_at = datetime.now(timezone.utc)
 
-    async def one(day: date) -> DayResult:
+    async def fetch(utc_day: date) -> list[dict] | None:
         try:
-            # O timeout do httpx vale por fase (conexão, cada leitura); este é o prazo total do dia.
-            summary = await asyncio.wait_for(
-                collect_day(day, mask, today=today),
-                timeout=CRON_DAY_TIMEOUT_SECONDS,
-            )
+            # O timeout do httpx vale por fase (conexão, cada leitura); este é o prazo total da busca.
+            return await asyncio.wait_for(fetch_utc_day(utc_day), timeout=CRON_DAY_TIMEOUT_SECONDS)
+        except TimeoutError as exc:
+            raise SipamError("prazo da busca esgotado") from exc
+
+    results = await asyncio.gather(*(fetch(d) for d in utc_days), return_exceptions=True)
+    fetched: dict[date, object] = dict(zip(utc_days, results))
+
+    def failure(value: object) -> str | None:
+        if isinstance(value, SipamError):
+            return str(value)
+        if isinstance(value, BaseException):
+            return f"erro inesperado: {value.__class__.__name__}"
+        return None
+
+    report: list[DayResult] = []
+    for day in days:
+        raw_day, raw_next = fetched[day], fetched[day + timedelta(days=1)]
+        if (reason := failure(raw_day)) is not None:
+            report.append(DayResult(date=day, status="failed", detail=reason))
+            continue
+        if raw_day is not None and (reason := failure(raw_next)) is not None:
+            # Sem a cauda, o dia ficaria subcontado: não grava.
+            report.append(DayResult(date=day, status="failed", detail=f"cauda D+1: {reason}"))
+            continue
+        try:
+            summary = build_day(day, raw_day, raw_next, mask, today=today, fetched_at=fetched_at)  # type: ignore[arg-type]
         except SipamError as exc:
-            return DayResult(date=day, status="failed", detail=str(exc))
-        except TimeoutError:
-            return DayResult(date=day, status="failed", detail="prazo do dia esgotado")
+            report.append(DayResult(date=day, status="failed", detail=str(exc)))
+            continue
         if summary is None:
-            return DayResult(date=day, status="not_found", detail="a fonte respondeu 404; nada gravado")
+            report.append(DayResult(date=day, status="not_found", detail="a fonte respondeu 404; nada gravado"))
+            continue
         try:
             await store.upsert(summary)
         except Exception as exc:  # noqa: BLE001 - erro do banco vira relatório, sem derrubar os outros dias
-            return DayResult(date=day, status="failed", detail=f"banco: {exc.__class__.__name__}")
-        return DayResult(
-            date=day,
-            status="saved",
-            total_detections=summary.total_detections,
-            is_complete=summary.is_complete,
-            outside_day=summary.outside_day,
+            report.append(DayResult(date=day, status="failed", detail=f"banco: {exc.__class__.__name__}"))
+            continue
+        report.append(
+            DayResult(
+                date=day,
+                status="saved",
+                total_detections=summary.total_detections,
+                is_complete=summary.is_complete,
+                outside_day=summary.outside_day,
+            )
         )
-
-    return list(await asyncio.gather(*(one(day) for day in days)))
+    return report

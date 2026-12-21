@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from app import history, main as main_module, sipam
 from app.brazil import BrazilMask
 from app.db import UPSERT_SQL, upsert_params
-from app.history import DaySummary, aggregate, collect_day, run_daily, today_in_sao_paulo
+from app.history import DaySummary, aggregate, build_day, fetch_utc_day, run_daily, today_in_sao_paulo
 from app.sipam import SipamError, SipamNotFound, fetch_detections
 
 FIXTURE = Path(__file__).parent / "fixtures" / "censipam_sample.json"
@@ -56,10 +56,10 @@ def test_sums_match_total_on_real_fixture(mask: BrazilMask) -> None:
         if "dt_aquisicao" in r  # a fixture tem um registro inválido de propósito
     }
     for day in days:
-        summary = aggregate(raw, mask, day, today=date(2030, 1, 1), fetched_at=FETCHED)
+        summary = aggregate(raw, [], mask, day, today=date(2030, 1, 1), fetched_at=FETCHED)
         assert sum(summary.by_state.values()) == summary.total_detections
         assert sum(summary.by_frp_band.values()) == summary.total_detections
-        assert summary.total_source == len(raw)
+        assert summary.total_source <= len(raw)
 
 
 def test_frp_bands_use_the_five_legend_bands(mask: BrazilMask) -> None:
@@ -71,7 +71,7 @@ def test_frp_bands_use_the_five_legend_bands(mask: BrazilMask) -> None:
         record(5, "2026-12-18T16:00:00Z", 200.0),
         record(6, "2026-12-18T16:00:00Z", 300.0, BELEM),
     ]
-    summary = aggregate(raw, mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
+    summary = aggregate(raw, [], mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
     assert summary.by_frp_band == {"0": 1, "1": 1, "2": 1, "3": 1, "4": 2}
     assert summary.by_state == {"MT": 5, "PA": 1}
     assert summary.total_detections == 6
@@ -79,25 +79,29 @@ def test_frp_bands_use_the_five_legend_bands(mask: BrazilMask) -> None:
 
 def test_points_outside_brazil_are_not_counted(mask: BrazilMask) -> None:
     raw = [record(1, "2026-12-18T16:00:00Z", 3.0), record(2, "2026-12-18T16:00:00Z", 3.0, (-60.0, 5.5))]
-    summary = aggregate(raw, mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
+    summary = aggregate(raw, [], mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
     assert summary.total_detections == 1
     assert summary.total_source == 2
 
 
 def test_day_is_the_sao_paulo_civil_day(mask: BrazilMask) -> None:
-    raw = [
+    raw_day = [  # ?data=2026-12-18 (dia UTC)
         record(1, "2026-12-18T03:10:00Z", 3.0),  # 00:10 em SP, dia 18
-        record(2, "2026-12-18T02:59:00Z", 3.0),  # 23:59 em SP, dia 17: fora
-        record(3, "2026-12-19T02:30:00Z", 3.0),  # 23:30 em SP, ainda dia 18
+        record(2, "2026-12-18T02:59:00Z", 3.0),  # 23:59 em SP, dia 17: fica para D-1
     ]
-    summary = aggregate(raw, mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
+    raw_next = [  # ?data=2026-12-19
+        record(3, "2026-12-19T02:30:00Z", 3.0),  # 23:30 em SP, ainda dia 18: cauda
+        record(4, "2026-12-19T16:00:00Z", 3.0),  # dia 19: não entra
+    ]
+    summary = aggregate(raw_day, raw_next, mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
     assert summary.total_detections == 2
     assert summary.outside_day == 1
+    assert summary.total_source == 2
 
 
 def test_today_is_never_complete(mask: BrazilMask) -> None:
     raw = [record(1, "2026-12-20T12:00:00Z", 3.0)]
-    summary = aggregate(raw, mask, date(2026, 12, 20), today=date(2026, 12, 20), fetched_at=FETCHED)
+    summary = aggregate(raw, [], mask, date(2026, 12, 20), today=date(2026, 12, 20), fetched_at=FETCHED)
     assert summary.is_complete is False
 
 
@@ -135,13 +139,14 @@ def test_history_sees_404_as_not_found(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_404_never_becomes_a_zero(monkeypatch: pytest.MonkeyPatch, mask: BrazilMask) -> None:
     _mock_sipam(monkeypatch, 404)
     for day in (date(2026, 6, 1), date(2026, 12, 18)):
-        assert asyncio.run(collect_day(day, mask, today=date(2026, 12, 20))) is None
+        assert asyncio.run(fetch_utc_day(day)) is None
+        assert build_day(day, None, [], mask, today=date(2026, 12, 20), fetched_at=FETCHED) is None
 
 
 def test_server_error_is_not_turned_into_zero(monkeypatch: pytest.MonkeyPatch, mask: BrazilMask) -> None:
     _mock_sipam(monkeypatch, 502)
     with pytest.raises(SipamError) as info:
-        asyncio.run(collect_day(date(2026, 12, 18), mask, today=date(2026, 12, 20)))
+        asyncio.run(fetch_utc_day(date(2026, 12, 18)))
     assert not isinstance(info.value, SipamNotFound)
 
 
@@ -184,8 +189,8 @@ def test_upsert_sql_replaces_and_never_adds() -> None:
 
 def test_upsert_params_are_deterministic(mask: BrazilMask) -> None:
     raw = [record(1, "2026-12-18T16:00:00Z", 3.0)]
-    first = aggregate(raw, mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
-    second = aggregate(raw, mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
+    first = aggregate(raw, [], mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
+    second = aggregate(raw, [], mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
     a, b = upsert_params(first), upsert_params(second)
     assert a["by_state"].obj == b["by_state"].obj
     assert {k: v for k, v in a.items() if k not in ("by_state", "by_frp_band")} == {
@@ -212,6 +217,7 @@ def test_job_twice_gives_the_same_totals(monkeypatch: pytest.MonkeyPatch, mask: 
                 "2026-12-19": [record(1, "2026-12-19T16:00:00Z", 3.0), record(2, "2026-12-19T16:00:00Z", 30.0)],
                 "2026-12-18": [record(3, "2026-12-18T16:00:00Z", 3.0)],
                 "2026-12-17": SipamNotFound("404"),
+                "2026-12-20": [],
             }
         ),
     )
@@ -231,7 +237,7 @@ def test_404_keeps_a_real_total(monkeypatch: pytest.MonkeyPatch, mask: BrazilMas
     monkeypatch.setattr(
         history,
         "fetch_detections",
-        _fake_fetch({"2026-12-19": [], "2026-12-18": [], "2026-12-17": SipamNotFound("404")}),
+        _fake_fetch({"2026-12-20": [], "2026-12-19": [], "2026-12-18": [], "2026-12-17": SipamNotFound("404")}),
     )
     store = MemoryStore({stored.date: stored})
     results = {r.date: r for r in asyncio.run(run_daily(store, mask, today=date(2026, 12, 20)))}
@@ -257,6 +263,7 @@ def test_failed_day_keeps_the_previous_row(monkeypatch: pytest.MonkeyPatch, mask
                 "2026-12-19": [record(1, "2026-12-19T16:00:00Z", 3.0)],
                 "2026-12-18": SipamError("tempo esgotado ao consultar a fonte"),
                 "2026-12-17": [],
+                "2026-12-20": [],
             }
         ),
     )
@@ -365,7 +372,7 @@ def test_cron_without_database_is_503(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_schema_change_fails_instead_of_saving_zero(mask: BrazilMask) -> None:
     raw = [{"id": i, "renamed_field": 1} for i in range(10)]
     with pytest.raises(SipamError):
-        aggregate(raw, mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
+        aggregate(raw, [], mask, date(2026, 12, 18), today=date(2026, 12, 20), fetched_at=FETCHED)
 
 
 def test_a_hanging_day_fails_within_the_day_deadline(monkeypatch: pytest.MonkeyPatch, mask: BrazilMask) -> None:
@@ -379,6 +386,7 @@ def test_a_hanging_day_fails_within_the_day_deadline(monkeypatch: pytest.MonkeyP
     store = MemoryStore()
     results = {r.date: r for r in asyncio.run(run_daily(store, mask, today=date(2026, 12, 20)))}
     assert results[date(2026, 12, 18)].status == "failed"
+    assert results[date(2026, 12, 17)].status == "failed"  # a cauda de 17 é ?data=18
     assert results[date(2026, 12, 19)].status == "saved"
     assert date(2026, 12, 18) not in store.rows
 
@@ -386,11 +394,10 @@ def test_a_hanging_day_fails_within_the_day_deadline(monkeypatch: pytest.MonkeyP
 def test_backfill_does_not_save_the_partial_window_edge(monkeypatch: pytest.MonkeyPatch, mask: BrazilMask) -> None:
     from scripts import backfill
 
-    async def fake_collect(day, mask_, *, today, timeout):
-        if day < date(2026, 7, 27) or day == date(2026, 7, 30):
+    async def fake_fetch_utc_day(utc_day, *, timeout):
+        if utc_day < date(2026, 7, 27) or utc_day == date(2026, 7, 30):
             return None  # 404 antes da janela; e uma lacuna dentro dela
-        raw = [record(1, f"{day.isoformat()}T16:44:00Z", 3.0)]
-        return aggregate(raw, mask_, day, today=today, fetched_at=FETCHED)
+        return [record(1, f"{utc_day.isoformat()}T16:44:00Z", 3.0)]
 
     saved: list[date] = []
 
@@ -398,10 +405,77 @@ def test_backfill_does_not_save_the_partial_window_edge(monkeypatch: pytest.Monk
         async def upsert(self, summary: DaySummary) -> None:
             saved.append(summary.date)
 
-    monkeypatch.setattr(backfill, "collect_day", fake_collect)
+    monkeypatch.setattr(backfill, "fetch_utc_day", fake_fetch_utc_day)
     monkeypatch.setattr(backfill, "PAUSE_SECONDS", 0)
     days = [date(2026, 7, 25) + timedelta(days=i) for i in range(7)]
     code = asyncio.run(backfill.run(days, mask, today=date(2026, 12, 20), store=Store(), skip=set()))
     assert code == 0
     # 07-27 é a borda (não gravada); 07-30 deu 404 dentro da janela (lacuna, não vira zero).
     assert saved == [date(2026, 7, 28), date(2026, 7, 29), date(2026, 7, 31)]
+
+
+# --- ?data= é o dia UTC: cauda de D+1 (2026-12-21) ----------------------------
+
+
+def test_rollover_at_0258z_goes_to_the_previous_sao_paulo_day(mask: BrazilMask) -> None:
+    # Medido na fonte: ?data=2026-12-06 começa às 02:58Z, que é 23:58 de 05/12 em São Paulo.
+    data_05 = [record(1, "2026-12-05T16:00:00Z", 3.0)]
+    data_06 = [record(2, "2026-12-06T02:58:00Z", 3.0, BELEM), record(3, "2026-12-06T16:00:00Z", 3.0)]
+    data_07 = [record(4, "2026-12-07T16:00:00Z", 3.0)]
+    today = date(2026, 12, 20)
+
+    day_05 = build_day(date(2026, 12, 5), data_05, data_06, mask, today=today, fetched_at=FETCHED)
+    day_06 = build_day(date(2026, 12, 6), data_06, data_07, mask, today=today, fetched_at=FETCHED)
+
+    assert day_05 is not None and day_06 is not None
+    assert day_05.total_detections == 2 and day_05.by_state == {"MT": 1, "PA": 1}
+    assert day_06.total_detections == 1 and day_06.outside_day == 1
+    assert day_05.total_source == 2 and day_06.total_source == 1
+    # Nenhum ponto some nem é contado duas vezes.
+    assert day_05.total_detections + day_06.total_detections == 3
+
+
+def test_404_on_the_next_day_saves_the_day_without_tail(monkeypatch: pytest.MonkeyPatch, mask: BrazilMask) -> None:
+    monkeypatch.setattr(
+        history,
+        "fetch_detections",
+        _fake_fetch(
+            {
+                "2026-12-20": SipamNotFound("404"),  # cauda de 19: não há pontos, não é falha
+                "2026-12-19": [record(1, "2026-12-19T16:00:00Z", 3.0), record(2, "2026-12-19T17:00:00Z", 3.0)],
+                "2026-12-18": [record(3, "2026-12-18T16:00:00Z", 3.0)],
+                "2026-12-17": [record(4, "2026-12-17T16:00:00Z", 3.0)],
+            }
+        ),
+    )
+    store = MemoryStore()
+    results = {r.date: r for r in asyncio.run(run_daily(store, mask, today=date(2026, 12, 20)))}
+    assert results[date(2026, 12, 19)].status == "saved"
+    assert store.rows[date(2026, 12, 19)].total_detections == 2
+    assert store.rows[date(2026, 12, 19)].is_complete is True
+
+
+def test_server_error_on_the_next_day_does_not_save_an_undercount(
+    monkeypatch: pytest.MonkeyPatch, mask: BrazilMask
+) -> None:
+    stored = DaySummary(
+        date(2026, 12, 19), 50, 60, {"MT": 50}, {"0": 50, "1": 0, "2": 0, "3": 0, "4": 0}, True, FETCHED
+    )
+    monkeypatch.setattr(
+        history,
+        "fetch_detections",
+        _fake_fetch(
+            {
+                "2026-12-20": SipamError("a fonte respondeu 502"),
+                "2026-12-19": [record(1, "2026-12-19T16:00:00Z", 3.0)],
+                "2026-12-18": [record(2, "2026-12-18T16:00:00Z", 3.0)],
+                "2026-12-17": [record(3, "2026-12-17T16:00:00Z", 3.0)],
+            }
+        ),
+    )
+    store = MemoryStore({stored.date: stored})
+    results = {r.date: r for r in asyncio.run(run_daily(store, mask, today=date(2026, 12, 20)))}
+    assert results[date(2026, 12, 19)].status == "failed"
+    assert "cauda" in (results[date(2026, 12, 19)].detail or "")
+    assert store.rows[date(2026, 12, 19)] == stored
+    assert results[date(2026, 12, 18)].status == "saved"

@@ -13,17 +13,22 @@ Usa a mesma agregação do job diário (``app.history``). Retomável: pula dias 
 completos no banco. Ritmo de ~1 requisição por segundo, com retry e backoff em
 erro de rede ou 5xx. 404 nunca grava nada: antes do primeiro dia com dados é
 "fora da janela da fonte"; depois disso é uma lacuna, listada no fim.
+
+Dia de São Paulo = ``?data=D`` + cauda de ``?data=D+1`` (antes das 03:00Z), porque
+``?data=`` é o dia UTC. Cada dia UTC é buscado uma vez e reaproveitado: a resposta de
+D+1 serve de cauda para D e depois de corpo para D+1. 404 em D+1 não é falha (não há
+cauda); erro de rede ou 5xx em D+1 impede gravar D, para não gravar subcontagem.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from app.brazil import BrazilMask
 from app.db import PostgresStore, connect, database_url
-from app.history import DaySummary, collect_day, today_in_sao_paulo
+from app.history import build_day, fetch_utc_day, today_in_sao_paulo
 from app.sipam import SipamError
 
 DEFAULT_LOOKBACK_DAYS = 170  # a janela observada em 2026-12-20 tinha ~146 dias
@@ -32,17 +37,35 @@ RETRIES = 3
 DAY_TIMEOUT_SECONDS = 120.0
 
 
-async def fetch_with_retry(day: date, mask: BrazilMask, *, today: date) -> DaySummary | None:
+async def fetch_with_retry(utc_day: date) -> list[dict] | None:
+    """``?data=`` com retry e backoff em erro de rede ou 5xx. ``None`` é 404."""
     for attempt in range(1, RETRIES + 1):
         try:
-            return await collect_day(day, mask, today=today, timeout=DAY_TIMEOUT_SECONDS)
+            return await fetch_utc_day(utc_day, timeout=DAY_TIMEOUT_SECONDS)
         except SipamError as exc:
             if attempt == RETRIES:
                 raise
             wait = 2**attempt
-            print(f"  {day} tentativa {attempt} falhou ({exc}); nova tentativa em {wait}s", file=sys.stderr)
+            print(f"  ?data={utc_day} tentativa {attempt} falhou ({exc}); nova tentativa em {wait}s", file=sys.stderr)
             await asyncio.sleep(wait)
     return None
+
+
+class UtcDays:
+    """Respostas de ``?data=`` já buscadas com sucesso; guarda só o necessário (D e D+1)."""
+
+    def __init__(self) -> None:
+        self._cache: dict[date, list[dict] | None] = {}
+
+    async def get(self, utc_day: date) -> list[dict] | None:
+        if utc_day not in self._cache:
+            self._cache[utc_day] = await fetch_with_retry(utc_day)
+            await asyncio.sleep(PAUSE_SECONDS)
+        return self._cache[utc_day]
+
+    def drop_before(self, utc_day: date) -> None:
+        for key in [key for key in self._cache if key < utc_day]:
+            del self._cache[key]
 
 
 async def main(args: argparse.Namespace) -> int:
@@ -76,6 +99,7 @@ async def run(days: list[date], mask: BrazilMask, *, today: date, store: Postgre
     inside_window = False
     saved = outside = failed = edge = 0
     gaps: list[date] = []
+    utc = UtcDays()
     for day in days:
         if day in skip:
             # Um dia completo no banco prova que a fonte já cobria essa data.
@@ -83,12 +107,18 @@ async def run(days: list[date], mask: BrazilMask, *, today: date, store: Postgre
             print(f"{day} já completo, pulando")
             continue
         try:
-            summary = await fetch_with_retry(day, mask, today=today)
+            raw_day = await utc.get(day)
+            # 404 em D+1 volta como None: sem cauda, não é falha. Erro de rede/5xx sobe.
+            raw_next = await utc.get(day + timedelta(days=1)) if raw_day is not None else None
+            summary = build_day(
+                day, raw_day, raw_next, mask, today=today, fetched_at=datetime.now(timezone.utc)
+            )
         except SipamError as exc:
             failed += 1
-            print(f"{day} FALHOU: {exc}", file=sys.stderr)
-            await asyncio.sleep(PAUSE_SECONDS)
+            print(f"{day} FALHOU (nada gravado): {exc}", file=sys.stderr)
             continue
+        finally:
+            utc.drop_before(day + timedelta(days=1))
 
         if summary is None and not inside_window:
             outside += 1
@@ -114,9 +144,8 @@ async def run(days: list[date], mask: BrazilMask, *, today: date, store: Postgre
             saved += 1
             print(
                 f"{day} total={summary.total_detections} fonte={summary.total_source} "
-                f"fora_do_dia={summary.outside_day} {'gravado' if store else '(dry-run)'}"
+                f"movidos_para_d-1={summary.outside_day} {'gravado' if store else '(dry-run)'}"
             )
-        await asyncio.sleep(PAUSE_SECONDS)
 
     print(f"fim: {saved} dias {'gravados' if store else 'calculados'}, {outside} fora da janela, {edge} borda, {len(gaps)} lacunas, {failed} falhas")
     if gaps:
