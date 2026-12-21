@@ -12,8 +12,10 @@ A small site that shows satellite heat detections (hotspots) from the public SIP
 - A detection is not a confirmed fire, and its coordinate is a pixel estimate, not the exact ground location.
 - Marker color and size encode FRP (radiative power, MW) only, in the bands defined by DEC-013 and shown in the legend. Never label them severity, risk, or fire size.
 - Keep the screen minimal: site name, globe, markers, compact dark summary panel. No sidebar, menu, footer, chat, new page, database, or ingestion job without the author's approval.
+- Approved exception (DEC-021): one Supabase Postgres table, `daily_summary`, holding one aggregated row per São Paulo day. It is written only by the daily Vercel cron (`/api/cron/daily`) and the one-off local backfill script (`api/scripts/backfill.py`), and read only by the backend (`/api/historico`). Any other table, job or database use still needs approval.
 - The backend only calls allowed SIPAM routes from a fixed allowlist; never a generic URL proxy.
-- The project needs no secret or key. Never commit credentials. No new external service without approval.
+- The only secrets are `DATABASE_URL` and `CRON_SECRET` (DEC-021). They live in Vercel environment variables and in the untracked `api/.env`; the author sets them. Never commit, log, print, or paste them into issues, PRs, or chat, and never invent a connection string. The database is reached only from the backend, never from the browser, and the Supabase anon key is not used. No new external service without approval.
+- Never write to the production database (schema, backfill, manual fixes) without the author's explicit confirmation for that run.
 - Never invent data or numbers. If it did not come from the API, say it is missing.
 
 ## Stack and commands
@@ -21,9 +23,9 @@ A small site that shows satellite heat detections (hotspots) from the public SIP
 | Part | Where | Checks |
 |---|---|---|
 | Frontend: React 19, TypeScript, Vite 8, MapLibre GL JS 6 | `web/` | `npm run build`, `npm run lint` (inside `web/`) |
-| Backend: FastAPI, httpx, Pydantic, Shapely | `api/` | `.venv/bin/pytest -q` (inside `api/`) |
+| Backend: FastAPI, httpx, Pydantic, psycopg 3 | `api/` | `.venv/bin/pytest -q` (inside `api/`; needs no `DATABASE_URL`) |
 | Container: one image serves site and API | root `Dockerfile` | `docker build -t fogoemfoco . && docker run --rm -p 8000:8000 fogoemfoco`, then `curl -s localhost:8000/api/health` |
-| Vercel: serverless API plus static site | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string |
+| Vercel: serverless API plus static site, one daily cron | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string; Hobby allows one cron run per day |
 
 Run the smallest relevant checks for the change, but always the backend tests and frontend build before opening a PR.
 
