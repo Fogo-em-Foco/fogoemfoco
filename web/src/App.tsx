@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
 import { FRP_BANDS } from './data/frp'
-import { formatClock, isStale, lastDetectionLabel, STALE_AFTER_HOURS } from './data/freshness'
+import { formatClock, isStale, lastDetectionLabel, loadedAtLabel, STALE_AFTER_HOURS } from './data/freshness'
 import { useHotspots } from './data/useHotspots'
 import type { Hotspot } from './data/types'
 import { createGlobe, updateHotspots } from './map/globe'
@@ -79,12 +79,15 @@ function App() {
     }
   }, [])
 
+  // Só os pontos importam para o mapa: uma falha de atualização não os redesenha.
+  const readyHotspots = data.status === 'ready' ? data.hotspots : null
+
   useEffect(() => {
-    if (data.status !== 'ready') return
+    if (!readyHotspots) return
     // O mapa lê esta ref ao terminar de carregar, caso os dados cheguem antes dele.
-    dataRef.current = data.hotspots
-    if (mapRef.current) updateHotspots(mapRef.current, data.hotspots)
-  }, [data])
+    dataRef.current = readyHotspots
+    if (mapRef.current) updateHotspots(mapRef.current, readyHotspots)
+  }, [readyHotspots])
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), NOW_TICK_MS)
@@ -108,14 +111,22 @@ function App() {
       state,
       stateCount: count,
       states,
-      lastClock: last ? formatClock(last) : '—',
+      lastClock: last ? formatClock(last) : null,
       stale,
       staleLabel: stale && last ? lastDetectionLabel(last, now) : null,
       sourceTotal: data.meta.totalSource,
+      refreshFailed: data.refreshFailed,
+      loadedLabel: loadedAtLabel(new Date(data.receivedAt), now),
     }
   }, [data, now])
 
   const loading = data.status === 'loading'
+  // Primeira carga falhou: não há dado nenhum para mostrar (#8).
+  const unavailable = data.status === 'error'
+  // A fonte respondeu, mas sem detecções: não é falha nem atraso.
+  const empty = stats !== null && stats.total === 0
+  // #10: a linha do último dia completo guardado entra aqui, no estado de falha.
+  const fallbackLine = null
 
 
   return (
@@ -156,30 +167,52 @@ function App() {
       </header>
 
       <section className="top-right-card" aria-label="Última detecção e totais">
-        <div className="top-right-row">
-          <span className="top-right-big">
-            {loading ? '…' : (stats?.total.toLocaleString('pt-BR') ?? '—')}
-          </span>
-          detecções de possíveis queimadas no Brasil
-        </div>
-        {stats?.staleLabel ? (
+        {unavailable ? (
           <div className="top-right-row">
-            <span className="top-right-time">{stats.staleLabel}</span>
+            <span className="top-right-big">Fonte indisponível no momento</span>
+          </div>
+        ) : empty ? (
+          <div className="top-right-row">
+            <span className="top-right-big">Nenhuma detecção nas últimas {WINDOW_HOURS} horas</span>
           </div>
         ) : (
-          <div className="top-right-row">
-            Atualizado pela última vez às{' '}
-            <span className="top-right-time">
-              {loading ? '…' : (stats?.lastClock ?? '—')}
-            </span>
-          </div>
+          <>
+            <div className="top-right-row">
+              <span className="top-right-big">
+                {loading ? '…' : (stats?.total.toLocaleString('pt-BR') ?? '…')}
+              </span>
+              detecções de possíveis queimadas no Brasil
+            </div>
+            {stats?.staleLabel ? (
+              <div className="top-right-row">
+                <span className="top-right-time">{stats.staleLabel}</span>
+              </div>
+            ) : loading || stats?.lastClock ? (
+              <div className="top-right-row">
+                Atualizado pela última vez às{' '}
+                <span className="top-right-time">{stats?.lastClock ?? '…'}</span>
+              </div>
+            ) : null}
+          </>
         )}
+        {/* Um aviso por vez: falha na frente do atraso. */}
         <div className="top-right-status" role="status" aria-live="polite">
-          {stats?.stale && (
+          {unavailable ? (
+            <>
+              <p className="top-right-notice top-right-notice-error">
+                A API do SIPAM não respondeu. Tentando de novo a cada 5 minutos.
+              </p>
+              {fallbackLine}
+            </>
+          ) : stats?.refreshFailed ? (
+            <p className="top-right-notice top-right-notice-error">
+              <strong>Última atualização falhou.</strong> Mostrando os dados carregados {stats.loadedLabel}.
+            </p>
+          ) : stats?.stale ? (
             <p className="top-right-notice top-right-notice-stale">
               <strong>Dados atrasados:</strong> sem detecções novas há mais de {STALE_AFTER_HOURS} horas
             </p>
-          )}
+          ) : null}
         </div>
       </section>
 
