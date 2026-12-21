@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
 import { FRP_BANDS } from './data/frp'
+import { formatClock, isStale, lastDetectionLabel, STALE_AFTER_HOURS } from './data/freshness'
 import { useHotspots } from './data/useHotspots'
 import type { Hotspot } from './data/types'
 import { createGlobe, updateHotspots } from './map/globe'
@@ -16,11 +17,8 @@ const dateTime = new Intl.DateTimeFormat('pt-BR', {
   minute: '2-digit',
 })
 
-const clock = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: 'America/Sao_Paulo',
-  hour: '2-digit',
-  minute: '2-digit',
-})
+// Relógio de um minuto: o aviso de atraso aparece mesmo sem nova resposta da API.
+const NOW_TICK_MS = 60_000
 
 function topState(hotspots: Hotspot[]) {
   const counts = new Map<string, number>()
@@ -49,6 +47,7 @@ function App() {
 
   const [selectedHotspot, setSelectedHotspot] = useState<Hotspot | null>(null)
   const [curiosityIndex, setCuriosityIndex] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
   const data = useHotspots(WINDOW_HOURS)
 
   const curiosities = useMemo(() => {
@@ -88,6 +87,11 @@ function App() {
   }, [data])
 
   useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), NOW_TICK_MS)
+    return () => clearInterval(timer)
+  }, [])
+
+  useEffect(() => {
     if (curiosities.length === 0) return
     const timer = setInterval(() => setCuriosityIndex((i) => (i + 1) % curiosities.length), 10_000)
     return () => clearInterval(timer)
@@ -97,17 +101,19 @@ function App() {
     if (data.status !== 'ready') return null
     const { state, count, states } = topState(data.hotspots)
     const last = data.meta.lastDetectionAt ? new Date(data.meta.lastDetectionAt) : null
+    const stale = last !== null && isStale(last, now)
 
     return {
       total: data.hotspots.length,
       state,
       stateCount: count,
       states,
-      lastClock: last ? clock.format(last) : '—',
-      lastFull: last ? dateTime.format(last) : '—',
+      lastClock: last ? formatClock(last) : '—',
+      stale,
+      staleLabel: stale && last ? lastDetectionLabel(last, now) : null,
       sourceTotal: data.meta.totalSource,
     }
-  }, [data])
+  }, [data, now])
 
   const loading = data.status === 'loading'
 
@@ -156,11 +162,24 @@ function App() {
           </span>
           detecções de possíveis queimadas no Brasil
         </div>
-        <div className="top-right-row">
-          Atualizado pela última vez às{' '}
-          <span className="top-right-time">
-            {loading ? '…' : (stats?.lastClock ?? '—')}
-          </span>
+        {stats?.staleLabel ? (
+          <div className="top-right-row">
+            <span className="top-right-time">{stats.staleLabel}</span>
+          </div>
+        ) : (
+          <div className="top-right-row">
+            Atualizado pela última vez às{' '}
+            <span className="top-right-time">
+              {loading ? '…' : (stats?.lastClock ?? '—')}
+            </span>
+          </div>
+        )}
+        <div className="top-right-status" role="status" aria-live="polite">
+          {stats?.stale && (
+            <p className="top-right-notice top-right-notice-stale">
+              <strong>Dados atrasados:</strong> sem detecções novas há mais de {STALE_AFTER_HOURS} horas
+            </p>
+          )}
         </div>
       </section>
 
