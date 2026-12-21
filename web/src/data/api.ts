@@ -40,6 +40,7 @@ function isHistoryDay(day: unknown): boolean {
     /^\d{4}-\d{2}-\d{2}$/.test(d.date) &&
     Number.isInteger(d.total_detections) &&
     (d.total_detections as number) >= 0 &&
+    typeof d.is_complete === 'boolean' &&
     typeof d.by_state === 'object' &&
     d.by_state !== null &&
     Object.values(d.by_state).every((value) => Number.isInteger(value))

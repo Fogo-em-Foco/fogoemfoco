@@ -23,7 +23,10 @@ export function shiftDate(isoDate: string, offset: number): string {
   return new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10)
 }
 
-/** Último dia completo guardado, para o fallback da #8. */
+/** Último dia com ``is_complete === true``, para "Último dia completo" nunca mentir. */
 export function lastCompleteDay(history: HistoryResponse): HistoryDay | null {
-  return history.days[history.days.length - 1] ?? null
+  for (let index = history.days.length - 1; index >= 0; index -= 1) {
+    if (history.days[index].is_complete === true) return history.days[index]
+  }
+  return null
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dayMonth, fullDate, HISTORY_DAYS, shiftDate } from '../data/history'
+import { dayMonth, fullDate, HISTORY_DAYS, lastCompleteDay, shiftDate } from '../data/history'
 import type { HistoryDay, HistoryResponse } from '../data/types'
 
 // Histórico diário (#10): dia civil de São Paulo, só dias completos guardados pelo job.
@@ -41,7 +41,8 @@ export function HistoryPanel({ history }: { history: HistoryResponse }) {
   const mean = Math.round(totals.reduce((sum, value) => sum + value, 0) / totals.length)
   const min = days.reduce((a, b) => (b.total_detections < a.total_detections ? b : a))
   const max = days.reduce((a, b) => (b.total_detections > a.total_detections ? b : a))
-  const last = days[days.length - 1]
+  // Mesmo dia do fallback: o último com is_complete === true.
+  const last = lastCompleteDay(history) ?? days[days.length - 1]
   const ranking = Object.entries(last.by_state)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, TOP_STATES)
@@ -118,7 +119,7 @@ export function HistoryPanel({ history }: { history: HistoryResponse }) {
           </li>
         ))}
       </ul>
-      <p className="history-note">Dia civil em São Paulo; pode diferir das últimas 24 h acima.</p>
+      <p className="history-note">Dia civil em São Paulo; pode diferir da contagem das últimas 24 h.</p>
     </details>
   )
 }
