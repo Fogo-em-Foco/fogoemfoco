@@ -40,6 +40,12 @@ def frp_band(frp: float) -> int:
 
 def normalize(raw: list[dict], mask: BrazilMask) -> tuple[list[Hotspot], int]:
     """Valida, filtra o Brasil e normaliza. Devolve (pontos, total_recebido)."""
+    spots, total, _ = normalize_counted(raw, mask)
+    return spots, total
+
+
+def normalize_counted(raw: list[dict], mask: BrazilMask) -> tuple[list[Hotspot], int, int]:
+    """Como ``normalize``, mas devolve também quantos registros falharam na validação."""
     spots: list[Hotspot] = []
     skipped = 0
 
@@ -68,4 +74,4 @@ def normalize(raw: list[dict], mask: BrazilMask) -> tuple[list[Hotspot], int]:
         spots.append(candidate.model_copy(update={"state": state}))
 
     spots.sort(key=lambda spot: spot.acquiredAt)
-    return spots, len(raw)
+    return spots, len(raw), skipped

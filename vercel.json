@@ -6,5 +6,11 @@
       "maxDuration": 300,
       "includeFiles": "{api/data/**,web/dist/**}"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/daily",
+      "schedule": "0 6 * * *"
+    }
+  ]
 }
