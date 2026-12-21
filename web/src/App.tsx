@@ -3,9 +3,12 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
 import { FRP_BANDS } from './data/frp'
 import { formatClock, isStale, lastDetectionLabel, loadedAtLabel, STALE_AFTER_HOURS } from './data/freshness'
-import { useHotspots } from './data/useHotspots'
+import { HISTORY_DAYS, lastCompleteDay } from './data/history'
 import type { Hotspot } from './data/types'
+import { useHistory } from './data/useHistory'
+import { useHotspots } from './data/useHotspots'
 import { createGlobe, updateHotspots } from './map/globe'
+import { FallbackLine, HistoryPanel } from './ui/HistoryPanel'
 
 const WINDOW_HOURS = 24
 
@@ -49,6 +52,7 @@ function App() {
   const [curiosityIndex, setCuriosityIndex] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   const data = useHotspots(WINDOW_HOURS)
+  const history = useHistory(HISTORY_DAYS)
 
   const curiosities = useMemo(() => {
     if (data.status !== 'ready' || data.hotspots.length === 0) return []
@@ -125,8 +129,10 @@ function App() {
   const unavailable = data.status === 'error'
   // A fonte respondeu, mas sem detecções: não é falha nem atraso.
   const empty = stats !== null && stats.total === 0
-  // #10: a linha do último dia completo guardado entra aqui, no estado de falha.
-  const fallbackLine = null
+  // #10: no estado de falha da primeira carga, o último dia completo guardado entra
+  // dentro do aviso cinza. Na atualização que falhou, os dados ao vivo antigos já são
+  // mais recentes que qualquer dia guardado: sem fallback.
+  const fallbackDay = history.status === 'ready' ? lastCompleteDay(history.data) : null
 
 
   return (
@@ -198,12 +204,10 @@ function App() {
         {/* Um aviso por vez: falha na frente do atraso. */}
         <div className="top-right-status" role="status" aria-live="polite">
           {unavailable ? (
-            <>
-              <p className="top-right-notice top-right-notice-error">
-                A API do SIPAM não respondeu. Tentando de novo a cada 5 minutos.
-              </p>
-              {fallbackLine}
-            </>
+            <div className="top-right-notice top-right-notice-error">
+              <p>A API do SIPAM não respondeu. Tentando de novo a cada 5 minutos.</p>
+              {fallbackDay && <FallbackLine day={fallbackDay} />}
+            </div>
           ) : stats?.refreshFailed ? (
             <p className="top-right-notice top-right-notice-error">
               <strong>Última atualização falhou.</strong> Mostrando os dados carregados {stats.loadedLabel}.
@@ -214,6 +218,7 @@ function App() {
             </p>
           ) : null}
         </div>
+        {history.status === 'ready' && <HistoryPanel history={history.data} />}
       </section>
 
       <div className="globe" ref={containerRef} aria-label="Globo com focos de calor no Brasil" />

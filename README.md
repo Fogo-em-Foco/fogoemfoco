@@ -17,6 +17,8 @@ Fogo em Foco opens on a 3D globe centered on Brazil. Each dot marks a heat detec
 
 Detections come exclusively from the public **SIPAM/CENSIPAM** API (the satellite heat-focus service of Brazil's Amazon Protection System). The site's backend filters the results to Brazil and normalizes them for the map. The basemap tiles come from **OpenFreeMap**.
 
+The panel also shows the **last 30 days**: a once-a-day job stores how many detections SIPAM/CENSIPAM recorded in Brazil on each São Paulo calendar day. These daily totals can differ from the rolling 24-hour count on the map.
+
 A few things worth knowing:
 
 - A **heat detection is not a confirmed fire**. It is a thermal anomaly spotted from orbit.
