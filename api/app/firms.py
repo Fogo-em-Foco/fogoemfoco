@@ -11,7 +11,7 @@ import io
 import logging
 import os
 from datetime import date, datetime, timezone
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -57,6 +57,15 @@ class Detection(BaseModel):
     confidence: Literal["l", "n", "h"]
     daynight: Literal["D", "N"]
     acquired_at: datetime
+
+
+class SourceCsv(NamedTuple):
+    """Um satélite: o CSV original e o que dele passou na validação."""
+
+    source: str
+    text: str
+    detections: list[Detection]
+    invalid: int
 
 
 def map_key() -> str:
@@ -114,7 +123,7 @@ def _parse(text: str) -> tuple[list[Detection], int]:
 
 async def _fetch_source(
     client: httpx.AsyncClient, key: str, source: str, day: date, day_range: int
-) -> tuple[list[Detection], int]:
+) -> SourceCsv:
     path = f"/api/area/csv/{key}/{source}/world/{day_range}/{day.isoformat()}"
     try:
         response = await client.get(path)
@@ -125,29 +134,34 @@ async def _fetch_source(
     if response.status_code != 200:
         raise FirmsError(f"a FIRMS respondeu {response.status_code}")
     # Dezenas de milhares de linhas: fora do event loop.
-    return await asyncio.to_thread(parse_csv, response.text)
+    detections, invalid = await asyncio.to_thread(parse_csv, response.text)
+    return SourceCsv(source, response.text, detections, invalid)
 
 
-async def fetch_world(*, day: date, day_range: int = 1) -> tuple[list[Detection], int]:
-    """Detecções do mundo todo nos dois satélites, em ordem de horário.
+async def fetch_sources(*, day: date, day_range: int = 1) -> list[SourceCsv]:
+    """Os dois satélites, ``day_range`` dias UTC a partir de ``day``.
 
-    Cobre ``day_range`` dias UTC a partir de ``day``. Se um satélite falhar, falha tudo:
-    metade dos pontos pareceria queda real.
+    Se um satélite falhar, falha tudo: metade dos pontos pareceria queda real.
     """
     if not 1 <= day_range <= FIRMS_MAX_DAY_RANGE:
         raise ValueError(f"day_range deve ficar entre 1 e {FIRMS_MAX_DAY_RANGE}")
     key = map_key()
     try:
         async with asyncio.timeout(FIRMS_DEADLINE_SECONDS):
-            results = await _fetch_all(key, day, day_range)
+            return await _fetch_all(key, day, day_range)
     except TimeoutError:
         raise FirmsError("tempo esgotado ao consultar a FIRMS") from None
-    detections = [detection for found, _ in results for detection in found]
+
+
+async def fetch_world(*, day: date, day_range: int = 1) -> tuple[list[Detection], int]:
+    """Detecções do mundo todo nos dois satélites, em ordem de horário."""
+    sources = await fetch_sources(day=day, day_range=day_range)
+    detections = [detection for source in sources for detection in source.detections]
     detections.sort(key=lambda detection: detection.acquired_at)
-    return detections, sum(invalid for _, invalid in results)
+    return detections, sum(source.invalid for source in sources)
 
 
-async def _fetch_all(key: str, day: date, day_range: int) -> list[tuple[list[Detection], int]]:
+async def _fetch_all(key: str, day: date, day_range: int) -> list[SourceCsv]:
     async with httpx.AsyncClient(
         base_url=FIRMS_BASE_URL,
         timeout=FIRMS_TIMEOUT_SECONDS,
