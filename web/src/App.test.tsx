@@ -9,7 +9,9 @@ import { LanguageProvider } from './i18n/LanguageProvider'
 const { maps } = vi.hoisted(() => ({ maps: [] as FakeMap[] }))
 
 type Handler = (event: unknown) => void
-type FakeMap = { emit: (type: string, event?: unknown) => void; removed: boolean; setData: ReturnType<typeof vi.fn> }
+type FakeMap = {
+  layers: { id: string; type: string; paint: Record<string, unknown> }[]
+  emit: (type: string, event?: unknown) => void; removed: boolean; setData: ReturnType<typeof vi.fn> }
 
 vi.mock('mapbox-gl', () => {
   class FakeMapbox {
@@ -17,6 +19,12 @@ vi.mock('mapbox-gl', () => {
     canvas = document.createElement('canvas')
     credits = document.createElement('button')
     removed = false
+    layers: FakeMap['layers'] = [
+      { id: 'water', type: 'fill', paint: {} },
+      { id: 'road-simple', type: 'line', paint: {} },
+      { id: 'admin-0-boundary', type: 'line', paint: {} },
+      { id: 'country-label', type: 'symbol', paint: {} },
+    ]
     setData = vi.fn()
     container: HTMLElement
     constructor(options: { container: HTMLElement; locale: Record<string, string> }) {
@@ -54,7 +62,16 @@ vi.mock('mapbox-gl', () => {
     }
     setFog() {}
     addSource() {}
-    addLayer() {}
+    addLayer(layer: FakeMap['layers'][number], before?: string) {
+      const index = this.layers.findIndex(({ id }) => id === before)
+      this.layers.splice(index < 0 ? this.layers.length : index, 0, layer)
+    }
+    setPaintProperty(id: string, name: string, value: unknown) {
+      this.layers.find((layer) => layer.id === id)!.paint[name] = value
+    }
+    getStyle() {
+      return { layers: [...this.layers] }
+    }
     setLanguage() {}
     resize() {}
   }
@@ -183,4 +200,21 @@ test('a page opened in Portuguese creates the map with Portuguese labels', async
   expect(label('.globe canvas')).toBe('Mapa')
   expect(label('.mapboxgl-ctrl-attrib-button')).toBe('Mostrar ou ocultar créditos')
   expect(label('.mapboxgl-ctrl-logo')).toBe('Página inicial do Mapbox')
+})
+
+test('the Earth image covers the map colors but not roads, borders, names or detections', async () => {
+  await open('/en/')
+  await act(async () => maps[0].emit('style.load'))
+  expect(maps[0].layers.map(({ id }) => id)).toEqual([
+    'water',
+    'earth',
+    'road-simple',
+    'admin-0-boundary',
+    'country-label',
+    'hotspots-glow',
+    'hotspots-core',
+  ])
+  const paint = (id: string) => maps[0].layers.find((layer) => layer.id === id)!.paint
+  expect(paint('country-label')['text-color']).toBe('#f4f6fa')
+  expect(paint('admin-0-boundary')['line-color']).toBe('rgba(255, 255, 255, 0.55)')
 })

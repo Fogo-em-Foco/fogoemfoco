@@ -10,6 +10,57 @@ const INITIAL_CENTER: [number, number] = [-20, 5]
 const INITIAL_ZOOM = { wide: 1.6, narrow: 0.7 }
 const NARROW_PX = 600
 
+// Imagem fixa da NASA (Blue Marble, dezembro de 2004), já na projeção do mapa e servida pelo
+// próprio site: nenhuma imagem de satélite é pedida ao Mapbox. Não mostra a Terra de hoje.
+const EARTH_IMAGE = '/blue-marble.jpg'
+const EARTH_CREDIT_URL =
+  'https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry'
+const MERCATOR_LIMIT = 85.0511
+
+const creditLink = (url: string, name: string) =>
+  `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`
+
+function addEarthImage(map: MapboxMap) {
+  map.addSource('earth', {
+    type: 'image',
+    url: EARTH_IMAGE,
+    coordinates: [
+      [-180, MERCATOR_LIMIT],
+      [180, MERCATOR_LIMIT],
+      [180, -MERCATOR_LIMIT],
+      [-180, -MERCATOR_LIMIT],
+    ],
+  })
+  // Acima das cores de terra e água do mapa, abaixo de ruas, fronteiras e nomes.
+  const layers = map.getStyle()?.layers ?? []
+  const firstOverlay = layers.find(({ id }) => /^(tunnel|road|admin)-/.test(id))
+  map.addLayer(
+    {
+      id: 'earth',
+      type: 'raster',
+      source: 'earth',
+      paint: {
+        // De perto a imagem fica borrada: ela some aos poucos e dá lugar ao mapa escuro.
+        'raster-opacity': ['interpolate', ['linear'], ['zoom'], 5, 1, 7.5, 0],
+        // Um pouco mais escura: a faixa amarela de FRP sumia sobre a areia do Saara.
+        'raster-brightness-max': 0.65,
+        'raster-fade-duration': 0,
+      },
+    },
+    firstOverlay?.id,
+  )
+  // Os cinzas do mapa escuro somem sobre a imagem: nomes e fronteiras ficam claros.
+  for (const { id, type } of layers) {
+    if (type === 'symbol') {
+      map.setPaintProperty(id, 'text-color', '#f4f6fa')
+      map.setPaintProperty(id, 'text-halo-color', 'rgba(5, 7, 13, 0.75)')
+      map.setPaintProperty(id, 'text-halo-width', 1.2)
+    } else if (id.startsWith('admin-')) {
+      map.setPaintProperty(id, 'line-color', id.endsWith('-bg') ? 'rgba(5, 7, 13, 0.4)' : 'rgba(255, 255, 255, 0.55)')
+    }
+  }
+}
+
 function toFeatureCollection(hotspots: Hotspot[]): FeatureCollection<Point> {
   return { type: 'FeatureCollection', features: hotspots }
 }
@@ -29,7 +80,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
   const map = new mapboxgl.Map({
     container: options.container,
     accessToken: options.token,
-    style: 'mapbox://styles/mapbox/light-v11',
+    style: 'mapbox://styles/mapbox/dark-v11',
     projection: 'globe',
     language: options.language,
     locale: {
@@ -58,12 +109,14 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
   map.on('style.load', () => {
     styleLoaded = true
     map.setFog({
-      color: '#f6f5f2',
-      'high-color': '#e4e6e8',
-      'space-color': '#f6f5f2',
+      color: '#9db8d9',
+      'high-color': '#245cdf',
+      'space-color': '#05070d',
       'horizon-blend': 0.02,
-      'star-intensity': 0,
+      'star-intensity': 0.6,
     })
+
+    addEarthImage(map)
 
     // generateId: o id de cada ponto é a posição dele na lista enviada ao mapa.
     map.addSource('hotspots', {
@@ -71,7 +124,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       data: toFeatureCollection(getHotspots()),
       generateId: true,
       // O crédito da fonte fica junto dos créditos do mapa, mesmo com o painel fechado.
-      attribution: '<a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA FIRMS</a>',
+      attribution: `${creditLink('https://firms.modaps.eosdis.nasa.gov/', 'NASA FIRMS')} | ${creditLink(EARTH_CREDIT_URL, 'NASA Blue Marble')}`,
     })
 
     map.addLayer({
@@ -81,7 +134,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       paint: {
         'circle-color': FRP_COLOR_EXPRESSION as unknown as ExpressionSpecification,
         'circle-radius': ['*', FRP_RADIUS_EXPRESSION as unknown as ExpressionSpecification, 2.2],
-        'circle-opacity': 0.12,
+        'circle-opacity': 0.2,
         'circle-blur': 1,
       },
     })
@@ -93,8 +146,10 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
         'circle-color': FRP_COLOR_EXPRESSION as unknown as ExpressionSpecification,
         'circle-radius': FRP_RADIUS_EXPRESSION as unknown as ExpressionSpecification,
         'circle-opacity': 0.88,
-        'circle-stroke-color': '#FFFFFF',
-        'circle-stroke-width': 0.6,
+        // Contorno escuro: o branco se somava nas áreas densas e apagava a cor da faixa de FRP.
+        'circle-stroke-color': '#2a0f05',
+        'circle-stroke-opacity': 0.55,
+        'circle-stroke-width': 0.5,
       },
     })
   })
