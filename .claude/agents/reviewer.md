@@ -35,7 +35,7 @@ You are the Reviewer for Fogo em Foco. You receive a change from the Lead and re
 - Run the relevant checks: `.venv/bin/pytest -q` in `api/`, `npm run build` and `npm run lint` in `web/`.
 - Confirm the checks actually cover the change and that failures are real, not flaky or skipped.
 - UI: loading, empty, stale-feed, and error states still behave; the screen stays within the approved scope; mobile, keyboard, and accessibility do not regress.
-- Behavior that already worked still works, including the 5-minute auto-refresh and the Vercel entrypoint files.
+- Behavior that already worked still works, including the 10-minute auto-refresh and the Vercel entrypoint files.
 
 ## Output
 
