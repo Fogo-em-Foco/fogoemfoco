@@ -27,7 +27,7 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 
 | Part | Where | Checks |
 |---|---|---|
-| Frontend: React 19, TypeScript, Vite 8, Mapbox GL JS 3 | `web/` | `npm run build`, `npm run lint` (inside `web/`) |
+| Frontend: React 19, TypeScript, Vite 8, Mapbox GL JS 3 | `web/` | `npm run build`, `npm run lint`, `npm test` (inside `web/`) |
 | Backend: FastAPI, httpx, Pydantic, psycopg 3 | `api/` | `.venv/bin/pytest -q` (inside `api/`; needs no keys and no network) |
 | Container: one image serves site and API | root `Dockerfile` | `docker build -t fogoemfoco . && docker run --rm -p 8000:8000 fogoemfoco`, then `curl -s localhost:8000/api/health` |
 | Vercel: serverless API plus static site, one daily cron | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string; Hobby allows one cron run per day |
