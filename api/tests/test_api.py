@@ -126,3 +126,30 @@ def test_empty_window_is_a_valid_answer(monkeypatch: pytest.MonkeyPatch) -> None
         body = client.get("/api/focos").json()
     assert body["features"] == []
     assert body["meta"]["total"] == 0 and body["meta"]["lastDetectionAt"] is None
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [("pk.public", "pk.public"), (None, None), ("", None), ("sk.secret", None)],
+)
+def test_config_only_gives_a_public_token(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, value: str | None, expected: str | None
+) -> None:
+    monkeypatch.delenv("MAPBOX_TOKEN", raising=False)
+    if value is not None:
+        monkeypatch.setenv("MAPBOX_TOKEN", value)
+    with TestClient(main_module.app) as client:
+        response = client.get("/api/config")
+    assert response.json() == {"mapboxToken": expected}
+    assert response.headers["cache-control"] == "no-store"
+    assert "sk.secret" not in response.text + caplog.text
+
+
+def test_root_opens_in_english_whatever_the_browser_asks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(main_module, "WEB_DIST", tmp_path)
+    with TestClient(main_module.app) as client:
+        response = client.get("/", headers={"Accept-Language": "pt-BR"}, follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/en/"

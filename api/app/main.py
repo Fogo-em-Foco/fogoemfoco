@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Header, HTTPException, Query
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -205,10 +205,24 @@ async def historico(
     }
 
 
+@app.get("/api/config")
+async def config() -> JSONResponse:
+    """Token público do Mapbox, que o navegador precisa ver. ``null`` se não houver."""
+    token = os.environ.get("MAPBOX_TOKEN", "").strip()
+    if token and not token.startswith("pk."):
+        # Um token secreto (sk.) colado por engano nunca pode chegar ao navegador.
+        logger.warning("MAPBOX_TOKEN não é um token público (pk.); ignorado")
+        token = ""
+    return JSONResponse({"mapboxToken": token or None}, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/", response_model=None)
+async def root() -> RedirectResponse | dict:
+    # Decisão do autor (DEC-025): a raiz abre em inglês, sem detectar o idioma do navegador.
+    if WEB_DIST.is_dir():
+        return RedirectResponse("/en/")
+    return {"app": "Fogo-em-Foco API", "docs": "/docs", "build": "web/dist ausente"}
+
+
 if WEB_DIST.is_dir():
     app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
-else:
-
-    @app.get("/")
-    async def root() -> dict:
-        return {"app": "Fogo-em-Foco API", "docs": "/docs", "build": "web/dist ausente"}
