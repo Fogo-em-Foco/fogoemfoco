@@ -59,41 +59,43 @@ function SocialLink({ href, label, icon, name }: { href: string; label: string; 
 
 type SidebarProps = { data: DataState; hours: number; open: boolean; onToggle: () => void }
 
-/** Fechada, vira um cartão com o nome, o total e qualquer aviso. */
+/** Topo, corpo e rodapé. Fechada, vira um cartão com o nome, o total e qualquer aviso. */
 export function Sidebar({ data, hours, open, onToggle }: SidebarProps) {
   const { t } = useLanguage()
   return (
     <aside className={open ? 'sidebar' : 'sidebar sidebar-closed'}>
-      <header className="sidebar-header">
-        <h1 className="brand">FOGO EM FOCO</h1>
-        <button
-          type="button"
-          className="icon-button"
-          aria-expanded={open}
-          aria-controls="sidebar-content"
-          aria-label={open ? t.closePanel : t.openPanel}
-          onClick={onToggle}
-        >
-          {open ? '✕' : '☰'}
-        </button>
-      </header>
-      {open && (
-        <p className="small">
-          {t.description} ·{' '}
-          <a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">
-            NASA FIRMS
-          </a>
-        </p>
-      )}
-
-      <DataStatus data={data} hours={hours} />
+      <div className="sidebar-top">
+        <header className="sidebar-header">
+          <h1 className="brand">FOGO EM FOCO</h1>
+          <button
+            type="button"
+            className="icon-button"
+            aria-expanded={open}
+            aria-controls="sidebar-content"
+            aria-label={open ? t.closePanel : t.openPanel}
+            onClick={onToggle}
+          >
+            {open ? '✕' : '☰'}
+          </button>
+        </header>
+        {open && (
+          <p className="small">
+            {t.description} ·{' '}
+            <a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">
+              NASA FIRMS
+            </a>
+          </p>
+        )}
+        <DataStatus data={data} hours={hours} />
+      </div>
 
       <div id="sidebar-content" className="sidebar-content" hidden={!open}>
-        {data.status === 'ready' && <DataFact hotspots={data.hotspots} />}
-        <Legend />
-        <Clocks />
-        <footer className="block sidebar-footer">
-          <p className="small">{t.disclaimer}</p>
+        <div className="sidebar-body">
+          {data.status === 'ready' && <DataFact hotspots={data.hotspots} />}
+          <Legend />
+        </div>
+        <footer className="sidebar-footer">
+          <Clocks />
           <LanguageSwitch />
           <div className="social">
             <SocialLink
@@ -109,6 +111,7 @@ export function Sidebar({ data, hours, open, onToggle }: SidebarProps) {
               name="LinkedIn"
             />
           </div>
+          <p className="small">{t.disclaimer}</p>
         </footer>
       </div>
     </aside>

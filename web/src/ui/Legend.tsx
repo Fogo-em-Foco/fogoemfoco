@@ -4,7 +4,7 @@ import { useLanguage } from '../i18n/language'
 export function Legend() {
   const { t } = useLanguage()
   return (
-    <details className="block" open>
+    <details open>
       <summary className="block-title">{t.legendTitle}</summary>
       <ul className="legend-items">
         {FRP_BANDS.map((band) => (

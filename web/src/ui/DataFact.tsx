@@ -32,7 +32,7 @@ export function DataFact({ hotspots }: { hotspots: Hotspot[] }) {
     t.factNight(format.percent(totals.night / hotspots.length)),
   ]
   return (
-    <section className="block">
+    <section>
       <h2 className="block-title">
         {t.factTitle} <span className="block-hint">· {t.factNote}</span>
       </h2>

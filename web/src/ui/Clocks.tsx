@@ -21,7 +21,7 @@ export function Clocks() {
   }, [])
 
   return (
-    <section className="block">
+    <section>
       <h2 className="block-title">{t.clocksTitle}</h2>
       <p className="clocks">
         {CLOCKS.map(({ label, format }) => (
