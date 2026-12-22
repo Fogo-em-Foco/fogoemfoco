@@ -93,7 +93,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--start", type=date.fromisoformat, help="primeiro dia UTC (AAAA-MM-DD)")
     parser.add_argument("--end", type=date.fromisoformat, help="último dia UTC, padrão ontem")
     parser.add_argument("--write", action="store_true", help="grava no banco; sem isto, só calcula")
-    parser.add_argument("--init-schema", action="store_true", help="com --write, aplica db/schema.sql antes")
+    parser.add_argument("--init-schema", action="store_true", help="com --write, aplica db/schema_global.sql antes")
     args = parser.parse_args(argv)
     if args.init_schema and not args.write:
         parser.error("--init-schema exige --write")

@@ -23,7 +23,7 @@ from .daily import GlobalDay, looks_incomplete
 
 T = TypeVar("T")
 
-SCHEMA_PATH = Path(__file__).resolve().parent.parent / "db" / "schema.sql"
+SCHEMA_PATH = Path(__file__).resolve().parent.parent / "db" / "schema_global.sql"
 
 UPSERT_DAY_SQL = """
 INSERT INTO daily_global

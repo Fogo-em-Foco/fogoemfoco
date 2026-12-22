@@ -125,3 +125,32 @@ def test_a_blocked_write_times_out_and_closes_the_connection(monkeypatch: pytest
             return await stored(PostgresStore(fresh))
 
     assert with_store(scenario) == (120_000, [b"good20", b"good21"])
+
+
+def test_schema_does_not_touch_the_old_brazil_table() -> None:
+    old_schema = db.SCHEMA_PATH.with_name("schema.sql").read_text(encoding="utf-8")
+    # xmin muda se a definição da tabela ou de uma coluna for reescrita.
+    snapshot = """
+        SELECT c.xmin::text AS t, c.relrowsecurity, array_agg(a.xmin::text || a.attname ORDER BY a.attnum) AS cols,
+               (SELECT array_agg(s::text) FROM daily_summary s) AS rows
+        FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid
+        WHERE c.relname = 'daily_summary' GROUP BY c.oid, c.xmin, c.relrowsecurity
+    """
+
+    async def scenario(store: PostgresStore):
+        await store.conn.execute("DROP TABLE IF EXISTS daily_summary, daily_global, raw_detections")
+        await store.conn.execute(old_schema)
+        await store.conn.execute(
+            "INSERT INTO daily_summary (date, total_detections, by_state, by_frp_band, is_complete)"
+            """ VALUES ('2026-12-01', 5, '{"MT": 5}', '{"0": 5}', true)"""
+        )
+        before = await (await store.conn.execute(snapshot)).fetchone()
+        await store.apply_schema()
+        await store.save_day(GOOD)
+        return before, await (await store.conn.execute(snapshot)).fetchone()
+
+    before, after = with_store(scenario)
+    assert before is not None and before == after
+    assert "daily_summary" not in "\n".join(
+        line for line in db.SCHEMA_PATH.read_text(encoding="utf-8").splitlines() if not line.startswith("--")
+    )
