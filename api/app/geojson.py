@@ -1,0 +1,49 @@
+"""Monta a resposta de ``/api/focos``: GeoJSON mundial, já comprimido."""
+from __future__ import annotations
+
+import gzip
+import json
+from datetime import datetime
+
+from .firms import Detection
+from .normalize import frp_band
+
+
+def _utc(value: datetime) -> str:
+    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def feature(detection: Detection) -> dict:
+    return {
+        "type": "Feature",
+        "geometry": {"type": "Point", "coordinates": [detection.longitude, detection.latitude]},
+        "properties": {
+            "frp": detection.frp,
+            "frpBand": frp_band(detection.frp),
+            "satellite": detection.satellite,
+            "dayNight": detection.daynight,
+            "confidence": detection.confidence,
+            "acquiredAt": _utc(detection.acquired_at),
+        },
+    }
+
+
+def encode(detections: list[Detection], *, invalid: int, generated_at: datetime) -> bytes:
+    """Um dia mundial tem ~20 MB em JSON e ~1,2 MB em gzip (medido em 2026-12-22).
+
+    Guardar e enviar só o gzip poupa memória e mantém a resposta abaixo dos 4,5 MB
+    que a Vercel aceita por função.
+    """
+    last = max((detection.acquired_at for detection in detections), default=None)
+    body = {
+        "type": "FeatureCollection",
+        "meta": {
+            "source": "NASA FIRMS",
+            "generatedAt": _utc(generated_at),
+            "lastDetectionAt": _utc(last) if last else None,
+            "total": len(detections),
+            "invalid": invalid,
+        },
+        "features": [feature(detection) for detection in detections],
+    }
+    return gzip.compress(json.dumps(body, separators=(",", ":")).encode(), 6)

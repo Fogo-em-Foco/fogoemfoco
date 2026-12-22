@@ -1,70 +1,128 @@
-import json
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import main as main_module
-from app.sipam import SipamError
+from app.firms import Detection, FirmsError, parse_csv
 
-FIXTURE = Path(__file__).parent / "fixtures" / "censipam_sample.json"
-
-
-@pytest.fixture()
-def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
-    raw = json.loads(FIXTURE.read_text(encoding="utf-8"))
-
-    async def fake_fetch(*, hours=None, date=None, path="/v1/focos/censipam"):
-        return raw
-
-    monkeypatch.setattr(main_module, "fetch_detections", fake_fetch)
-    with TestClient(main_module.app) as test_client:
-        yield test_client
+FIXTURES = Path(__file__).parent / "fixtures"
 
 
-def test_focos_returns_brazil_only(client: TestClient) -> None:
-    response = client.get("/api/focos", params={"hours": 12})
+def sample() -> list[Detection]:
+    return [
+        detection
+        for name in ("firms_noaa20_sample.csv", "firms_noaa21_sample.csv")
+        for detection in parse_csv((FIXTURES / name).read_text(encoding="utf-8"))[0]
+    ]
+
+
+def use_fetch(monkeypatch: pytest.MonkeyPatch, detections: list[Detection]) -> list[dict]:
+    calls: list[dict] = []
+
+    async def fake_fetch(**kwargs):
+        calls.append(kwargs)
+        return detections, 0
+
+    monkeypatch.setattr(main_module, "fetch_world", fake_fetch)
+    return calls
+
+
+def today():
+    return datetime.now(timezone.utc).date()
+
+
+def test_focos_returns_the_whole_world_as_geojson(monkeypatch: pytest.MonkeyPatch) -> None:
+    detections = sample()
+    calls = use_fetch(monkeypatch, detections)
+    with TestClient(main_module.app) as client:
+        response = client.get("/api/focos", params={"date": today().isoformat()})
+        client.get("/api/focos", params={"date": today().isoformat()})
     assert response.status_code == 200
+    assert response.headers["content-type"] == "application/geo+json"
+    assert calls == [{"day": today()}]  # a segunda resposta vem do cache
 
     body = response.json()
-    assert body["meta"]["totalSource"] == len(json.loads(FIXTURE.read_text(encoding="utf-8")))
-    assert body["meta"]["totalBrazil"] == len(body["hotspots"])
-    assert body["meta"]["isSample"] is False
-    assert all(spot["state"] for spot in body["hotspots"])
-    assert body["meta"]["lastDetectionAt"] is not None
+    assert body["type"] == "FeatureCollection"
+    assert body["meta"]["source"] == "NASA FIRMS"
+    assert body["meta"]["total"] == len(body["features"]) == len(detections)
+    last = max(detection.acquired_at for detection in detections)
+    assert body["meta"]["lastDetectionAt"] == last.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    longitudes = [feature["geometry"]["coordinates"][0] for feature in body["features"]]
+    assert min(longitudes) < -100 and max(longitudes) > 100  # Américas e Ásia/Oceania
+    assert set(body["features"][0]["properties"]) == {
+        "frp", "frpBand", "satellite", "dayNight", "confidence", "acquiredAt",
+    }  # fmt: skip
 
 
-def test_focos_rejects_both_window_parameters(client: TestClient) -> None:
-    response = client.get("/api/focos", params={"hours": 12, "date": "2026-12-13"})
-    assert response.status_code == 422
+def test_focos_is_always_gzipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sem gzip, um dia mundial passa dos 4,5 MB da Vercel."""
+    use_fetch(monkeypatch, sample())
+    with TestClient(main_module.app) as client:
+        response = client.get("/api/focos", headers={"Accept-Encoding": "identity"})
+    assert response.headers["content-encoding"] == "gzip"
 
 
-def test_focos_rejects_bad_date(client: TestClient) -> None:
-    response = client.get("/api/focos", params={"date": "13/12/2026"})
-    assert response.status_code == 422
+def test_hours_window_is_cut_by_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = datetime.now(timezone.utc)
+    base = sample()[0]
+    inside = base.model_copy(update={"acquired_at": now - timedelta(hours=23)})
+    outside = base.model_copy(update={"acquired_at": now - timedelta(hours=25)})
+    calls = use_fetch(monkeypatch, [outside, inside])
+    with TestClient(main_module.app) as client:
+        body = client.get("/api/focos", params={"hours": 24}).json()
+    assert body["meta"]["total"] == 1
+    assert calls == [{"day": (now - timedelta(hours=24)).date(), "day_range": 2}]
 
 
-def test_focos_caps_window(client: TestClient) -> None:
-    assert client.get("/api/focos", params={"hours": 500}).status_code == 422
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"hours": 12, "date": "2026-12-13"},
+        {"date": "13/12/2026"},
+        {"date": "2026-02-31"},
+        {"date": (today() + timedelta(days=1)).isoformat()},
+        {"date": (today() - timedelta(days=30)).isoformat()},
+        {"hours": 0},
+        {"hours": 25},
+    ],
+)
+def test_focos_rejects_bad_windows(monkeypatch: pytest.MonkeyPatch, params: dict) -> None:
+    calls = use_fetch(monkeypatch, [])
+    with TestClient(main_module.app) as client:
+        assert client.get("/api/focos", params=params).status_code == 422
+    assert calls == []
 
 
-def test_focos_reports_source_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def failing_fetch(*, hours=None, date=None, path="/v1/focos/censipam"):
-        raise SipamError("tempo esgotado ao consultar a fonte")
-
-    monkeypatch.setattr(main_module, "fetch_detections", failing_fetch)
-    with TestClient(main_module.app) as test_client:
-        response = test_client.get("/api/focos", params={"hours": 3})
+def test_without_key_the_app_starts_and_focos_is_503(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FIRMS_MAP_KEY", raising=False)
+    with TestClient(main_module.app) as client:
+        assert client.get("/api/health").json() == {"status": "ok", "source": "NASA FIRMS"}
+        response = client.get("/api/focos")
     assert response.status_code == 503
+    assert response.json()["detail"] == "FIRMS_MAP_KEY não configurada"
+
+
+def test_source_failure_is_503_and_recovers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main_module, "FAILURE_TTL_SECONDS", 0)
+
+    async def failing(**_):
+        raise FirmsError("a FIRMS respondeu 500")
+
+    monkeypatch.setattr(main_module, "fetch_world", failing)
+    with TestClient(main_module.app) as client:
+        assert client.get("/api/focos").status_code == 503
+        use_fetch(monkeypatch, sample())
+        assert client.get("/api/focos").status_code == 200
 
 
 def test_empty_window_is_a_valid_answer(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def empty_fetch(*, hours=None, date=None, path="/v1/focos/censipam"):
-        return []
-
-    monkeypatch.setattr(main_module, "fetch_detections", empty_fetch)
-    with TestClient(main_module.app) as test_client:
-        response = test_client.get("/api/focos", params={"hours": 1})
-    assert response.status_code == 200
-    assert response.json()["hotspots"] == []
-    assert response.json()["meta"]["lastDetectionAt"] is None
+    use_fetch(monkeypatch, [])
+    with TestClient(main_module.app) as client:
+        body = client.get("/api/focos").json()
+    assert body["features"] == []
+    assert body["meta"]["total"] == 0 and body["meta"]["lastDetectionAt"] is None

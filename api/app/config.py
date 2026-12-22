@@ -9,11 +9,29 @@ DEFAULT_DETECTION_PATH = "/v1/focos/censipam"
 
 # A fonte SIPAM pode levar mais de um minuto no handshake TLS; cortar cedo demais devolve 503.
 FETCH_TIMEOUT_SECONDS = 120.0
-CACHE_TTL_SECONDS = 300
 
-DEFAULT_HOURS = 12
+# NASA FIRMS (DEC-022): só esta rota e estes produtos VIIRS de 375 m.
+FIRMS_BASE_URL = "https://firms.modaps.eosdis.nasa.gov"
+FIRMS_SOURCES = ("VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT")
+FIRMS_TIMEOUT_SECONDS = 60.0
+# "Invalid day range. Expects [1..5]." (resposta da API em 2026-12-22)
+FIRMS_MAX_DAY_RANGE = 5
+# Prazo total; o timeout do httpx vale por leitura.
+FIRMS_DEADLINE_SECONDS = 90.0
+# Medido em 2026-12-22: nenhuma linha inválida em 183 mil. Mais de 1% é mudança de
+# formato; até 10 linhas, só se forem a maioria (logo após 00:00 UTC há poucas linhas).
+FIRMS_MAX_INVALID_SHARE = 0.01
+FIRMS_INVALID_TOLERANCE = 10
+CACHE_TTL_SECONDS = 600
+# Uma falha vale por pouco tempo: quem esperava não repete a consulta em fila.
+FAILURE_TTL_SECONDS = 30
+
+# Acima de 24 h a resposta mundial chega perto do limite de 4,5 MB da Vercel.
+DEFAULT_HOURS = 24
 MIN_HOURS = 1
-MAX_HOURS = 72
+MAX_HOURS = 24
+# Hoje e os 29 dias UTC anteriores.
+FOCOS_MAX_DAYS = 30
 
 USER_AGENT = "Fogo-em-Foco/0.1 (portfolio; contato via GitHub)"
 

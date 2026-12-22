@@ -14,8 +14,10 @@ class Entry:
 
 
 class TtlCache:
-    def __init__(self, ttl_seconds: float) -> None:
+    def __init__(self, ttl_seconds: float, failure_ttl_seconds: float = 0) -> None:
         self.ttl = ttl_seconds
+        self.failure_ttl = failure_ttl_seconds
+        self._failures: dict[str, Entry] = {}
         self._data: dict[str, Entry] = {}
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -30,6 +32,8 @@ class TtlCache:
         return entry.value
 
     def set(self, key: str, value: Any) -> None:
+        now = time.monotonic()
+        self._data = {k: entry for k, entry in self._data.items() if entry.expires_at >= now}
         self._data[key] = Entry(value=value, expires_at=time.monotonic() + self.ttl)
 
     async def get_or_create(self, key: str, factory) -> Any:
@@ -41,6 +45,15 @@ class TtlCache:
             cached = self.get(key)
             if cached is not None:
                 return cached
-            value = await factory()
+            # Quem esperava a tentativa que acabou de falhar recebe a mesma falha.
+            failure = self._failures.get(key)
+            if failure is not None and failure.expires_at > time.monotonic():
+                raise failure.value.with_traceback(None)
+            try:
+                value = await factory()
+            except Exception as exc:
+                self._failures[key] = Entry(value=exc, expires_at=time.monotonic() + self.failure_ttl)
+                raise
+            self._failures.pop(key, None)
             self.set(key, value)
             return value

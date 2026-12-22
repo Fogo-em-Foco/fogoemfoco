@@ -325,20 +325,21 @@ def test_cron_requires_secret_when_configured(monkeypatch: pytest.MonkeyPatch) -
         assert client.get("/api/cron/daily", headers={"Authorization": "Bearer wrong"}).status_code == 401
 
 
-def test_cron_runs_with_the_right_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cron_is_paused_until_phase_2(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DEC-023: entre as Fases 1 e 2 da V3 o job não consulta a SIPAM nem o banco."""
     monkeypatch.setenv("CRON_SECRET", "s3cret")
     store = MemoryStore()
     _use_store(monkeypatch, store)
 
-    async def fake(*, date=None, **_):
-        return [record(1, f"{date}T16:00:00Z", 3.0)]
+    async def fail(**_):
+        raise AssertionError("o cron pausado não pode consultar a fonte")
 
-    monkeypatch.setattr(history, "fetch_detections", fake)
+    monkeypatch.setattr(history, "fetch_detections", fail)
     with TestClient(main_module.app) as client:
         response = client.get("/api/cron/daily", headers={"Authorization": "Bearer s3cret"})
     assert response.status_code == 200
-    assert [d["status"] for d in response.json()["days"]] == ["saved"] * 3
-    assert len(store.rows) == 3
+    assert response.json() == {"status": "paused", "days": []}
+    assert store.rows == {}
 
 
 def test_cron_without_secret_does_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -357,13 +358,6 @@ def test_cron_without_secret_does_not_run(monkeypatch: pytest.MonkeyPatch) -> No
         response = client.get("/api/cron/daily", headers={"Authorization": "Bearer "})
     assert response.status_code == 503
     assert called is False and store.rows == {}
-
-
-def test_cron_without_database_is_503(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CRON_SECRET", "s3cret")
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    with TestClient(main_module.app) as client:
-        assert client.get("/api/cron/daily", headers={"Authorization": "Bearer s3cret"}).status_code == 503
 
 
 # --- correções da revisão --------------------------------------------------
