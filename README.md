@@ -19,6 +19,8 @@ Detections come exclusively from **[NASA FIRMS](https://firms.modaps.eosdis.nasa
 
 The panel also shows an older **daily history for Brazil**, collected from SIPAM/CENSIPAM before the site went global. It is no longer updated and is not comparable to the worldwide count. A global history will replace it.
 
+Once a day, a job stores the previous days' worldwide detections and their totals per country. Country borders come from **[Natural Earth](https://www.naturalearthdata.com/)** (public domain, 1:50m). They are simplified, so a detection very close to a border can be counted in the neighboring country, and the way disputed areas are drawn is theirs, not a position of this project.
+
 A few things worth knowing:
 
 - A **heat detection is not a confirmed fire**. It is a thermal anomaly spotted from orbit.
