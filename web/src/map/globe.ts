@@ -3,7 +3,7 @@ import 'mapbox-gl/dist/mapbox-gl.css'
 import type { FeatureCollection, Point } from 'geojson'
 import { FRP_COLOR_EXPRESSION, FRP_RADIUS_EXPRESSION } from '../data/frp'
 import type { Hotspot } from '../data/types'
-import type { Language } from '../i18n/strings'
+import { STRINGS, type Language } from '../i18n/strings'
 
 const INITIAL_CENTER: [number, number] = [-20, 5]
 // Numa tela estreita o globo abre menor, para caber inteiro.
@@ -32,6 +32,11 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
     style: 'mapbox://styles/mapbox/light-v11',
     projection: 'globe',
     language: options.language,
+    locale: {
+      'Map.Title': STRINGS[options.language].mapLabel,
+      'AttributionControl.ToggleAttribution': STRINGS[options.language].mapCreditsToggle,
+      'LogoControl.Title': STRINGS[options.language].mapLogo,
+    },
     center: INITIAL_CENTER,
     zoom: options.container.clientWidth < NARROW_PX ? INITIAL_ZOOM.narrow : INITIAL_ZOOM.wide,
     minZoom: 0.4,
@@ -123,4 +128,16 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
 export function updateHotspots(map: MapboxMap, hotspots: Hotspot[]) {
   const source = map.getSource('hotspots') as GeoJSONSource | undefined
   source?.setData(toFeatureCollection(hotspots))
+}
+
+export function setGlobeLanguage(map: MapboxMap, language: Language) {
+  map.setLanguage(language)
+  // A opção locale só vale na criação do mapa: numa troca de idioma, os rótulos do leitor de
+  // tela são atualizados aqui, sem recriar o mapa.
+  map.getCanvas().setAttribute('aria-label', STRINGS[language].mapLabel)
+  map.getContainer().querySelector('.mapboxgl-ctrl-logo')?.setAttribute('aria-label', STRINGS[language].mapLogo)
+  const credits = map.getContainer().querySelector('.mapboxgl-ctrl-attrib-button')
+  credits?.setAttribute('aria-label', STRINGS[language].mapCreditsToggle)
+  // O mesmo texto é a dica que aparece com o mouse.
+  credits?.querySelector('.mapboxgl-ctrl-icon')?.setAttribute('title', STRINGS[language].mapCreditsToggle)
 }

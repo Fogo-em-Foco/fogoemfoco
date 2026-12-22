@@ -16,6 +16,9 @@ const en = {
   unavailable: 'Could not load data from NASA FIRMS. Retrying every 10 minutes.',
 
   globeLabel: 'Globe showing heat detections worldwide',
+  mapLabel: 'Map',
+  mapCreditsToggle: 'Toggle attribution',
+  mapLogo: 'Mapbox homepage',
   globeLoading: 'Loading the globe…',
   globeUnavailable: 'The globe is unavailable right now.',
   globeUnsupported: 'This browser cannot display the 3D globe.',
@@ -71,6 +74,9 @@ const pt: Strings = {
   unavailable: 'Não foi possível carregar os dados da NASA FIRMS. Nova tentativa a cada 10 minutos.',
 
   globeLabel: 'Globo com detecções de calor no mundo',
+  mapLabel: 'Mapa',
+  mapCreditsToggle: 'Mostrar ou ocultar créditos',
+  mapLogo: 'Página inicial do Mapbox',
   globeLoading: 'Carregando o globo…',
   globeUnavailable: 'O globo não está disponível no momento.',
   globeUnsupported: 'Este navegador não consegue exibir o globo 3D.',

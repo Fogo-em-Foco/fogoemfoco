@@ -27,7 +27,7 @@ export function useGlobe(
   // O mapa lê os valores mais recentes ao terminar de carregar, mesmo que cheguem antes dele.
   const hotspotsRef = useRef<Hotspot[]>([])
   const languageRef = useRef(language)
-  const updateRef = useRef<((map: MapboxMap, hotspots: Hotspot[]) => void) | null>(null)
+  const moduleRef = useRef<typeof import('./globe') | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -54,10 +54,10 @@ export function useGlobe(
         if (controller.signal.aborted) return
         if (!token) throw new Error('sem token')
         // Só baixa a biblioteca do mapa quando ela vai ser usada.
-        const { createGlobe, updateHotspots } = await import('./globe')
+        const globe = await import('./globe')
         if (controller.signal.aborted || !containerRef.current) return
-        updateRef.current = updateHotspots
-        mapRef.current = createGlobe({
+        moduleRef.current = globe
+        mapRef.current = globe.createGlobe({
           container: containerRef.current,
           token,
           language: languageRef.current,
@@ -91,12 +91,12 @@ export function useGlobe(
   useEffect(() => {
     if (!hotspots) return
     hotspotsRef.current = hotspots
-    if (mapRef.current) updateRef.current?.(mapRef.current, hotspots)
+    if (mapRef.current) moduleRef.current?.updateHotspots(mapRef.current, hotspots)
   }, [hotspots])
 
   useEffect(() => {
     languageRef.current = language
-    mapRef.current?.setLanguage(language)
+    if (mapRef.current) moduleRef.current?.setGlobeLanguage(mapRef.current, language)
   }, [language])
 
   return status
