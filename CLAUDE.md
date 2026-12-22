@@ -4,17 +4,17 @@ You are the **Lead** in Claude Code: you plan, prioritize, coordinate, and imple
 
 ## Product in one line
 
-A small site that shows satellite heat detections (hotspots) from the public SIPAM/CENSIPAM API on a 3D globe focused on Brazil.
+A small site that shows satellite heat detections (hotspots) from the NASA FIRMS API on a 3D globe. V3 (issue #16) is moving it from Brazil only to the whole world, phase by phase.
 
 ## Hard rules
 
-- Single data source: the SIPAM/CENSIPAM API. Never call INPE, IBAMA, FIRMS, GOES or any other fire-data provider directly.
+- Single detection source: the NASA FIRMS area API, products `VIIRS_NOAA20_NRT` and `VIIRS_NOAA21_NRT` (DEC-022). Never call SIPAM/CENSIPAM, INPE, IBAMA, GOES or any other fire-data provider. The leftover SIPAM code is not reachable from the app and leaves in V3 phases 2 and 8.
 - A detection is not a confirmed fire, and its coordinate is a pixel estimate, not the exact ground location.
 - Marker color and size encode FRP (radiative power, MW) only, in the bands defined by DEC-013 and shown in the legend. Never label them severity, risk, or fire size.
 - Keep the screen minimal: site name, globe, markers, compact dark summary panel. No sidebar, menu, footer, chat, new page, database, or ingestion job without the author's approval.
-- Approved exception (DEC-021): one Supabase Postgres table, `daily_summary`, holding one aggregated row per São Paulo day. It is written only by the daily Vercel cron (`/api/cron/daily`) and the one-off local backfill script (`api/scripts/backfill.py`), and read only by the backend (`/api/historico`). Any other table, job or database use still needs approval.
-- The backend only calls allowed SIPAM routes from a fixed allowlist; never a generic URL proxy.
-- The only secrets are `DATABASE_URL` and `CRON_SECRET` (DEC-021). They live in Vercel environment variables and in the untracked `api/.env`; the author sets them. Never commit, log, print, or paste them into issues, PRs, or chat, and never invent a connection string. The database is reached only from the backend, never from the browser, and the Supabase anon key is not used. No new external service without approval.
+- Approved exception (DEC-021): one Supabase Postgres table, `daily_summary`, holding one aggregated row per São Paulo day. It holds SIPAM data for Brazil only and is frozen since V3 phase 1: the daily Vercel cron (`/api/cron/daily`) is paused until phase 2 (DEC-023), and `api/scripts/backfill.py` must not be run. It is read only by the backend (`/api/historico`). Any other table, job or database use still needs approval.
+- The backend only calls the FIRMS route and products fixed in `api/app/config.py`; never a generic URL proxy.
+- The only secrets are `DATABASE_URL`, `CRON_SECRET` (DEC-021) and `FIRMS_MAP_KEY` (DEC-022). The FIRMS key is part of the request URL, so never log or return that URL. `MAPBOX_TOKEN` is a public token that the browser sees, but it is never committed either. They live in Vercel environment variables and in the untracked `api/.env`; the author sets them. Never commit, log, print, or paste them into issues, PRs, or chat, and never invent a connection string. The database is reached only from the backend, never from the browser, and the Supabase anon key is not used. No new external service without approval.
 - Never write to the production database (schema, backfill, manual fixes) without the author's explicit confirmation for that run.
 - Never invent data or numbers. If it did not come from the API, say it is missing.
 
@@ -23,7 +23,7 @@ A small site that shows satellite heat detections (hotspots) from the public SIP
 | Part | Where | Checks |
 |---|---|---|
 | Frontend: React 19, TypeScript, Vite 8, MapLibre GL JS 6 | `web/` | `npm run build`, `npm run lint` (inside `web/`) |
-| Backend: FastAPI, httpx, Pydantic, psycopg 3 | `api/` | `.venv/bin/pytest -q` (inside `api/`; needs no `DATABASE_URL`) |
+| Backend: FastAPI, httpx, Pydantic, psycopg 3 | `api/` | `.venv/bin/pytest -q` (inside `api/`; needs no keys and no network) |
 | Container: one image serves site and API | root `Dockerfile` | `docker build -t fogoemfoco . && docker run --rm -p 8000:8000 fogoemfoco`, then `curl -s localhost:8000/api/health` |
 | Vercel: serverless API plus static site, one daily cron | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string; Hobby allows one cron run per day |
 
