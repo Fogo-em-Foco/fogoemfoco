@@ -41,11 +41,18 @@ DEV_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173", "http://localho
 HISTORY_TIME_ZONE = "America/Sao_Paulo"
 HISTORY_DEFAULT_DAYS = 30
 HISTORY_MAX_DAYS = 365
+DB_CONNECT_TIMEOUT_SECONDS = 5
+
+# Coleta diária global (V3, Fase 2), por dia UTC.
+RAW_RETENTION_DAYS = 35
 # O job recalcula D-1, D-2 e D-3: a fonte pode receber dados atrasados.
 CRON_LOOKBACK_DAYS = 3
-# Por dia, em paralelo; folga para o maxDuration de 300 s da função na Vercel.
-CRON_DAY_TIMEOUT_SECONDS = 90.0
-DB_CONNECT_TIMEOUT_SECONDS = 5
-# Se mais que esta fração dos registros de um dia falhar na validação, o schema da
-# fonte provavelmente mudou: o dia não é gravado (evita zeros falsos no histórico).
-HISTORY_MAX_INVALID_SHARE = 0.5
+# Um total só substitui o guardado se nenhum satélite cair abaixo desta fração dele:
+# dados atrasados somam, então uma queda grande é resposta incompleta da fonte.
+KEEP_STORED_BELOW = 0.9
+# Dias que faltam no banco, por execução, além dos três acima.
+CRON_MAX_RECOVERED_DAYS = 4
+# Depois disto não começa outro dia. Com o prazo da FIRMS (90 s) e os do banco abaixo,
+# o pior caso cabe no maxDuration de 300 s da função na Vercel.
+CRON_BUDGET_SECONDS = 130.0
+DB_OPERATION_TIMEOUT_SECONDS = 20.0

@@ -1,4 +1,4 @@
-"""Acesso ao Postgres (Supabase) do histórico diário. Só o backend fala com o banco.
+"""Acesso ao Postgres (Supabase): coleta diária global e histórico antigo do Brasil. Só o backend fala com o banco.
 
 Conexão pelo pooler do Supabase em transaction mode (porta 6543): o PgBouncer não
 suporta prepared statements, por isso ``prepare_threshold=None``. Uma conexão por
@@ -11,33 +11,58 @@ import os
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
-from typing import AsyncIterator
+from typing import Any, AsyncIterator, Coroutine, TypeVar
 
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .config import DB_CONNECT_TIMEOUT_SECONDS
-from .history import DaySummary
+from .config import CRON_LOOKBACK_DAYS, DB_CONNECT_TIMEOUT_SECONDS, DB_OPERATION_TIMEOUT_SECONDS
+from .daily import GlobalDay, looks_incomplete
 
-SCHEMA_PATH = Path(__file__).resolve().parent.parent / "db" / "schema.sql"
+T = TypeVar("T")
 
-UPSERT_SQL = """
-INSERT INTO daily_summary
-    (date, total_detections, total_source, by_state, by_frp_band, is_complete, fetched_at)
+SCHEMA_PATH = Path(__file__).resolve().parent.parent / "db" / "schema_global.sql"
+
+UPSERT_DAY_SQL = """
+INSERT INTO daily_global
+    (day, total, by_satellite, by_day_night, by_frp_band, by_country, no_country, max_frp, invalid, fetched_at)
 VALUES
-    (%(date)s, %(total_detections)s, %(total_source)s, %(by_state)s, %(by_frp_band)s,
-     %(is_complete)s, %(fetched_at)s)
-ON CONFLICT (date) DO UPDATE SET
-    total_detections = EXCLUDED.total_detections,
-    total_source     = EXCLUDED.total_source,
-    by_state         = EXCLUDED.by_state,
-    by_frp_band      = EXCLUDED.by_frp_band,
-    is_complete      = EXCLUDED.is_complete,
-    fetched_at       = EXCLUDED.fetched_at,
-    updated_at       = now()
+    (%(day)s, %(total)s, %(by_satellite)s, %(by_day_night)s, %(by_frp_band)s, %(by_country)s,
+     %(no_country)s, %(max_frp)s, %(invalid)s, %(fetched_at)s)
+ON CONFLICT (day) DO UPDATE SET
+    total        = EXCLUDED.total,
+    by_satellite = EXCLUDED.by_satellite,
+    by_day_night = EXCLUDED.by_day_night,
+    by_frp_band  = EXCLUDED.by_frp_band,
+    by_country   = EXCLUDED.by_country,
+    no_country   = EXCLUDED.no_country,
+    max_frp      = EXCLUDED.max_frp,
+    invalid      = EXCLUDED.invalid,
+    fetched_at   = EXCLUDED.fetched_at,
+    updated_at   = now()
 """
+
+UPSERT_RAW_SQL = """
+INSERT INTO raw_detections (day, source, csv_gz, fetched_at)
+VALUES (%(day)s, %(source)s, %(csv_gz)s, %(fetched_at)s)
+ON CONFLICT (day, source) DO UPDATE SET
+    csv_gz     = EXCLUDED.csv_gz,
+    fetched_at = EXCLUDED.fetched_at
+"""
+
+# Um dia só está fechado se a última coleta foi em D+3 ou depois: antes disso, o total
+# pode estar incompleto e o dia continua na fila.
+SETTLED_DAYS_SQL = """
+SELECT day FROM daily_global
+WHERE day >= %(start)s AND day <= %(end)s
+  AND (fetched_at AT TIME ZONE 'UTC')::date >= day + %(lookback)s::int
+"""
+
+STORED_DAY_SQL = "SELECT by_satellite FROM daily_global WHERE day = %(day)s FOR UPDATE"
+
+PURGE_RAW_SQL = "DELETE FROM raw_detections WHERE day < %(before)s"
 
 RANGE_SQL = """
 SELECT date, total_detections, by_state, by_frp_band, is_complete
@@ -48,11 +73,6 @@ ORDER BY date
 
 LAST_COMPLETE_SQL = "SELECT max(date) AS last FROM daily_summary WHERE is_complete"
 
-COMPLETE_DATES_SQL = """
-SELECT date FROM daily_summary
-WHERE is_complete AND date >= %(start)s AND date <= %(end)s
-"""
-
 
 class DatabaseUnavailable(RuntimeError):
     """Sem DATABASE_URL ou sem conexão. O resto do app segue funcionando."""
@@ -62,14 +82,17 @@ def database_url() -> str | None:
     return os.environ.get("DATABASE_URL") or None
 
 
-def upsert_params(summary: DaySummary) -> dict:
+def day_params(summary: GlobalDay) -> dict:
     return {
-        "date": summary.date,
-        "total_detections": summary.total_detections,
-        "total_source": summary.total_source,
-        "by_state": Jsonb(summary.by_state),
+        "day": summary.day,
+        "total": summary.total,
+        "by_satellite": Jsonb(summary.by_satellite),
+        "by_day_night": Jsonb(summary.by_day_night),
         "by_frp_band": Jsonb(summary.by_frp_band),
-        "is_complete": summary.is_complete,
+        "by_country": Jsonb(summary.by_country),
+        "no_country": summary.no_country,
+        "max_frp": summary.max_frp,
+        "invalid": summary.invalid,
         "fetched_at": summary.fetched_at,
     }
 
@@ -84,7 +107,7 @@ async def connect(url: str | None = None) -> AsyncIterator[psycopg.AsyncConnecti
         "connect_timeout": DB_CONNECT_TIMEOUT_SECONDS,
         "prepare_threshold": None,
         "row_factory": dict_row,
-        # Cada upsert é um comando só, atômico; sem transação aberta segurando o pooler.
+        # Sem transação aberta segurando o pooler; ``save_day`` abre a sua, curta.
         "autocommit": True,
     }
     try:
@@ -106,16 +129,63 @@ async def connect(url: str | None = None) -> AsyncIterator[psycopg.AsyncConnecti
 
 
 class PostgresStore:
-    """Implementa ``SummaryStore`` sobre uma conexão aberta."""
+    """Implementa ``DailyStore`` e a leitura do histórico antigo sobre uma conexão aberta."""
 
     def __init__(self, conn: psycopg.AsyncConnection) -> None:
         self.conn = conn
-        # O job grava D-1..D-3 em paralelo; uma conexão executa um comando por vez.
-        self._lock = asyncio.Lock()
 
-    async def upsert(self, summary: DaySummary) -> None:
-        async with self._lock:
-            await self.conn.execute(UPSERT_SQL, upsert_params(summary))
+    @property
+    def alive(self) -> bool:
+        return not self.conn.closed
+
+    async def _limited(self, operation: Coroutine[Any, Any, T]) -> T:
+        """Prazo rígido. Se estourar, a conexão é fechada e o servidor desfaz a transação."""
+        task = asyncio.ensure_future(operation)
+        done, _ = await asyncio.wait({task}, timeout=DB_OPERATION_TIMEOUT_SECONDS)
+        if not done:
+            task.cancel()
+            # O psycopg ainda tenta avisar o servidor; numa rede parada, não esperar por isso.
+            await asyncio.wait({task}, timeout=5)
+            await self.conn.close()
+            raise TimeoutError("prazo do banco esgotado")
+        return task.result()
+
+    async def settled_days(self, start: date, end: date) -> set[date]:
+        """Dias gravados tarde o bastante para já terem os dados atrasados."""
+
+        async def query() -> set[date]:
+            cursor = await self.conn.execute(
+                SETTLED_DAYS_SQL, {"start": start, "end": end, "lookback": CRON_LOOKBACK_DAYS}
+            )
+            return {row["day"] for row in await cursor.fetchall()}
+
+        return await self._limited(query())
+
+    async def save_day(self, summary: GlobalDay) -> bool:
+        """``False`` se o guardado for bem maior: aí nada muda."""
+
+        async def write() -> bool:
+            # Brutos e totais juntos: ou o dia inteiro muda, ou nada muda.
+            async with self.conn.transaction():
+                cursor = await self.conn.execute(STORED_DAY_SQL, {"day": summary.day})
+                stored = await cursor.fetchone()
+                if stored and looks_incomplete(summary.by_satellite, stored["by_satellite"]):
+                    return False
+                for source, csv_gz in summary.raw.items():
+                    await self.conn.execute(
+                        UPSERT_RAW_SQL,
+                        {"day": summary.day, "source": source, "csv_gz": csv_gz, "fetched_at": summary.fetched_at},
+                    )
+                await self.conn.execute(UPSERT_DAY_SQL, day_params(summary))
+                return True
+
+        return await self._limited(write())
+
+    async def purge_raw(self, before: date) -> int:
+        async def delete() -> int:
+            return (await self.conn.execute(PURGE_RAW_SQL, {"before": before})).rowcount
+
+        return await self._limited(delete())
 
     async def complete_days(self, start: date, end: date) -> list[dict]:
         cursor = await self.conn.execute(RANGE_SQL, {"start": start, "end": end})
@@ -125,10 +195,6 @@ class PostgresStore:
         cursor = await self.conn.execute(LAST_COMPLETE_SQL)
         row = await cursor.fetchone()
         return row["last"] if row else None
-
-    async def complete_dates(self, start: date, end: date) -> set[date]:
-        cursor = await self.conn.execute(COMPLETE_DATES_SQL, {"start": start, "end": end})
-        return {row["date"] for row in await cursor.fetchall()}
 
     async def apply_schema(self) -> None:
         async with self.conn.transaction():

@@ -8,11 +8,15 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 
 ## Hard rules
 
-- Single detection source: the NASA FIRMS area API, products `VIIRS_NOAA20_NRT` and `VIIRS_NOAA21_NRT` (DEC-022). Never call SIPAM/CENSIPAM, INPE, IBAMA, GOES or any other fire-data provider. The leftover SIPAM code is not reachable from the app and leaves in V3 phases 2 and 8.
+- Single detection source: the NASA FIRMS area API, products `VIIRS_NOAA20_NRT` and `VIIRS_NOAA21_NRT` (DEC-022). Never call SIPAM/CENSIPAM, INPE, IBAMA, GOES or any other fire-data provider. The leftover SIPAM code is not reachable from the app and leaves in V3 phase 8.
 - A detection is not a confirmed fire, and its coordinate is a pixel estimate, not the exact ground location.
 - Marker color and size encode FRP (radiative power, MW) only, in the bands defined by DEC-013 and shown in the legend. Never label them severity, risk, or fire size.
 - Keep the screen minimal: site name, globe, markers, compact dark summary panel. No sidebar, menu, footer, chat, new page, database, or ingestion job without the author's approval.
-- Approved exception (DEC-021): one Supabase Postgres table, `daily_summary`, holding one aggregated row per São Paulo day. It holds SIPAM data for Brazil only and is frozen since V3 phase 1: the daily Vercel cron (`/api/cron/daily`) is paused until phase 2 (DEC-023), and `api/scripts/backfill.py` must not be run. It is read only by the backend (`/api/historico`). Any other table, job or database use still needs approval.
+- Approved database use (DEC-021, DEC-023, DEC-024), one Supabase Postgres:
+  - `raw_detections`: the original FIRMS CSV, gzipped, one row per UTC day and product, kept for 35 days.
+  - `daily_global`: worldwide totals, one row per UTC day, kept forever.
+  - `daily_summary`: the old SIPAM history for Brazil, frozen and read-only. Never mix it with FIRMS data.
+  - Only the daily Vercel cron (`/api/cron/daily`) and `api/scripts/backfill.py --write` write, and only to the first two. Only the backend reads. Any other table, job or database use still needs approval.
 - The backend only calls the FIRMS route and products fixed in `api/app/config.py`; never a generic URL proxy.
 - The only secrets are `DATABASE_URL`, `CRON_SECRET` (DEC-021) and `FIRMS_MAP_KEY` (DEC-022). The FIRMS key is part of the request URL, so never log or return that URL. `MAPBOX_TOKEN` is a public token that the browser sees, but it is never committed either. They live in Vercel environment variables and in the untracked `api/.env`; the author sets them. Never commit, log, print, or paste them into issues, PRs, or chat, and never invent a connection string. The database is reached only from the backend, never from the browser, and the Supabase anon key is not used. No new external service without approval.
 - Never write to the production database (schema, backfill, manual fixes) without the author's explicit confirmation for that run.

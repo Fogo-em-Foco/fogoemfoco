@@ -6,3 +6,6 @@ dist/
 .pytest_cache/
 .env
 .DS_Store
+.vercel
+.env*
+!.env.example

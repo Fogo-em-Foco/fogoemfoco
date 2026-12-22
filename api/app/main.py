@@ -1,13 +1,14 @@
 """Adaptador HTTP do Fogo-em-Foco.
 
 Buscar as detecções do mundo todo na NASA FIRMS, validar e entregar um GeoJSON para a
-tela. O histórico diário (#9) lê o resumo por dia já gravado no Postgres. Sem proxy de
-URL arbitrária.
+tela. Um job diário guarda no Postgres o CSV bruto e os totais globais de cada dia UTC.
+``/api/historico`` ainda lê o resumo antigo do Brasil. Sem proxy de URL arbitrária.
 """
 from __future__ import annotations
 
 import asyncio
 import hmac
+import logging
 import os
 import re
 from contextlib import asynccontextmanager
@@ -33,12 +34,14 @@ from .config import (
     MAX_HOURS,
     MIN_HOURS,
 )
+from .daily import run_daily
 from .db import DatabaseUnavailable, PostgresStore, connect
 from .firms import FirmsError, fetch_world
 from .geojson import encode
 from .history import today_in_sao_paulo
 
 WEB_DIST = Path(__file__).resolve().parent.parent.parent / "web" / "dist"
+logger = logging.getLogger(__name__)
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -141,9 +144,24 @@ async def cron_daily(authorization: str | None = Header(default=None)) -> JSONRe
         raise HTTPException(status_code=503, detail="CRON_SECRET não configurado")
     if not _cron_authorized(authorization):
         raise HTTPException(status_code=401, detail="não autorizado")
-    # Pausado entre as Fases 1 e 2 da V3 (DEC-023): não consulta fonte nem banco. A Fase 2
-    # religa o job lendo a FIRMS e recupera estes dias.
-    return JSONResponse({"status": "paused", "days": []})
+
+    try:
+        async with open_store() as store:
+            results = await run_daily(store)
+    except DatabaseUnavailable as exc:
+        raise HTTPException(status_code=503, detail=f"banco indisponível: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 - erro de banco (tabela ausente, por exemplo) vira 503, sem detalhe
+        logger.warning("cron: %s", exc.__class__.__name__)
+        raise HTTPException(status_code=503, detail="banco indisponível: erro no banco") from exc
+
+    body = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "days": [
+            {"day": r.day.isoformat(), "status": r.status, "total": r.total, "detail": r.detail} for r in results
+        ],
+    }
+    # Se nenhum dia foi gravado, o log da Vercel mostra o disparo como falha.
+    return JSONResponse(body, status_code=200 if any(r.status == "saved" for r in results) else 502)
 
 
 @app.get("/api/historico")
