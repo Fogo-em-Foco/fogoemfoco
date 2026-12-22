@@ -3,12 +3,12 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './styles.css'
 import { FRP_BANDS } from './data/frp'
 import { formatClock, isStale, lastDetectionLabel, loadedAtLabel, STALE_AFTER_HOURS } from './data/freshness'
-import { HISTORY_DAYS, lastCompleteDay } from './data/history'
+import { HISTORY_DAYS } from './data/history'
 import type { Hotspot } from './data/types'
 import { useHistory } from './data/useHistory'
 import { useHotspots } from './data/useHotspots'
 import { createGlobe, updateHotspots } from './map/globe'
-import { FallbackLine, HistoryPanel } from './ui/HistoryPanel'
+import { HistoryPanel } from './ui/HistoryPanel'
 
 const WINDOW_HOURS = 24
 
@@ -23,13 +23,6 @@ const dateTime = new Intl.DateTimeFormat('pt-BR', {
 // Relógio de um minuto: o aviso de atraso aparece mesmo sem nova resposta da API.
 const NOW_TICK_MS = 60_000
 
-function topState(hotspots: Hotspot[]) {
-  const counts = new Map<string, number>()
-  for (const spot of hotspots) counts.set(spot.state, (counts.get(spot.state) ?? 0) + 1)
-  const [state, count] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? ['—', 0]
-  return { state, count, states: counts.size }
-}
-
 function confidenceLabel(code: string): string {
   const map: Record<string, string> = {
     l: 'Baixa',
@@ -39,8 +32,12 @@ function confidenceLabel(code: string): string {
   return map[code.toLowerCase()] ?? code
 }
 
-function latitudeLabel(lat: number): string {
-  return `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}`
+const SATELLITE_NAMES: Record<string, string> = { N20: 'NOAA-20', N21: 'NOAA-21' }
+
+function coordinateLabel([lon, lat]: number[]): string {
+  const latitude = `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}`
+  const longitude = `${Math.abs(lon).toFixed(4)}°${lon >= 0 ? 'L' : 'O'}`
+  return `${latitude}, ${longitude}`
 }
 
 function App() {
@@ -56,20 +53,15 @@ function App() {
 
   const curiosities = useMemo(() => {
     if (data.status !== 'ready' || data.hotspots.length === 0) return []
-    const { hotspots, receivedAt } = data
-    const byState = new Map<string, number>()
-    for (const spot of hotspots) byState.set(spot.state, (byState.get(spot.state) ?? 0) + 1)
-    const topState = [...byState.entries()].sort((a, b) => b[1] - a[1])[0]
-    const maxFrp = Math.max(...hotspots.map((s) => s.frp))
-    const satCount = new Set(hotspots.map((s) => s.satellite)).size
-    const lastDay = hotspots.filter((s) => receivedAt - new Date(s.acquiredAt).getTime() < 24 * 3_600_000).length
+    const { hotspots } = data
+    // Sem Math.max(...lista): com ~100 mil pontos, o spread pode estourar a pilha.
+    const maxFrp = hotspots.reduce((max, { properties }) => Math.max(max, properties.frp), 0)
+    const satCount = new Set(hotspots.map(({ properties }) => properties.satellite)).size
 
     return [
       `Maior potência radiativa: ${maxFrp.toFixed(1)} MW`,
-      `Estado com mais focos: ${topState?.[0]} (${topState?.[1]} detecções)`,
       `${satCount} satélites diferentes enviando dados`,
-      `${lastDay} detecções nas últimas 24 horas`,
-      `Cobertura em ${new Set(hotspots.map((s) => s.state)).size} estados brasileiros`,
+      `${hotspots.length.toLocaleString('pt-BR')} detecções nas últimas 24 horas`,
     ]
   }, [data])
 
@@ -106,19 +98,14 @@ function App() {
 
   const stats = useMemo(() => {
     if (data.status !== 'ready') return null
-    const { state, count, states } = topState(data.hotspots)
     const last = data.meta.lastDetectionAt ? new Date(data.meta.lastDetectionAt) : null
     const stale = last !== null && isStale(last, now)
 
     return {
       total: data.hotspots.length,
-      state,
-      stateCount: count,
-      states,
       lastClock: last ? formatClock(last) : null,
       stale,
       staleLabel: stale && last ? lastDetectionLabel(last, now) : null,
-      sourceTotal: data.meta.totalSource,
       refreshFailed: data.refreshFailed,
       loadedLabel: loadedAtLabel(new Date(data.receivedAt), now),
     }
@@ -129,11 +116,6 @@ function App() {
   const unavailable = data.status === 'error'
   // A fonte respondeu, mas sem detecções: não é falha nem atraso.
   const empty = stats !== null && stats.total === 0
-  // #10: no estado de falha da primeira carga, o último dia completo guardado entra
-  // dentro do aviso cinza. Na atualização que falhou, os dados ao vivo antigos já são
-  // mais recentes que qualquer dia guardado: sem fallback.
-  const fallbackDay = history.status === 'ready' ? lastCompleteDay(history.data) : null
-
 
   return (
     <div className="app">
@@ -141,7 +123,12 @@ function App() {
         <div className="brand">
           <div className="brand-text">
             <span className="brand-name">FOGO EM FOCO</span>
-            <span className="brand-desc">Detecções de focos de calor no Brasil · SIPAM</span>
+            <span className="brand-desc">
+              Detecções de focos de calor no mundo ·{' '}
+              <a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">
+                NASA FIRMS
+              </a>
+            </span>
             <nav className="brand-links" aria-label="Links do projeto">
               <a
                 className="brand-link"
@@ -187,7 +174,7 @@ function App() {
               <span className="top-right-big">
                 {loading ? '…' : (stats?.total.toLocaleString('pt-BR') ?? '…')}
               </span>
-              detecções de possíveis queimadas no Brasil
+              detecções de calor por satélite no mundo nas últimas {WINDOW_HOURS} horas
             </div>
             {stats?.staleLabel ? (
               <div className="top-right-row">
@@ -205,8 +192,7 @@ function App() {
         <div className="top-right-status" role="status" aria-live="polite">
           {unavailable ? (
             <div className="top-right-notice top-right-notice-error">
-              <p>A API do SIPAM não respondeu. Tentando de novo a cada 5 minutos.</p>
-              {fallbackDay && <FallbackLine day={fallbackDay} />}
+              <p>Não foi possível carregar os dados da NASA FIRMS. Tentando de novo a cada 10 minutos.</p>
             </div>
           ) : stats?.refreshFailed ? (
             <p className="top-right-notice top-right-notice-error">
@@ -221,7 +207,7 @@ function App() {
         {history.status === 'ready' && <HistoryPanel history={history.data} />}
       </section>
 
-      <div className="globe" ref={containerRef} aria-label="Globo com focos de calor no Brasil" />
+      <div className="globe" ref={containerRef} aria-label="Globo com focos de calor no mundo" />
 
       <section className="legend" aria-label="Legenda de potência radiativa">
         <p className="legend-title">Potência radiativa (FRP, MW)</p>
@@ -247,8 +233,8 @@ function App() {
       )}
 
       {selectedHotspot && (
-        <section className="hotspot-detail hotspot-detail-light" aria-label="Detalhes do foco selecionado">
-          <h2 className="hotspot-detail-title">{`Foco #${selectedHotspot.id}`}</h2>
+        <section className="hotspot-detail hotspot-detail-light" aria-label="Detalhes da detecção selecionada">
+          <h2 className="hotspot-detail-title">Detecção selecionada</h2>
           <button
             type="button"
             className="hotspot-detail-close"
@@ -259,29 +245,25 @@ function App() {
           </button>
           <div className="hotspot-detail-body">
             <div className="detail-row">
-              <span className="detail-label">Estado</span>
-              <span className="detail-value">{selectedHotspot.state}</span>
-            </div>
-            <div className="detail-row">
               <span className="detail-label">Potência radiativa (FRP)</span>
-              <span className="detail-value">{selectedHotspot.frp.toFixed(1)} MW</span>
+              <span className="detail-value">{selectedHotspot.properties.frp.toFixed(1)} MW</span>
             </div>
             <div className="detail-row">
               <span className="detail-label">Satélite</span>
-              <span className="detail-value">{selectedHotspot.satellite}</span>
+              <span className="detail-value">{SATELLITE_NAMES[selectedHotspot.properties.satellite]}</span>
             </div>
             <div className="detail-row">
               <span className="detail-label">Confiança</span>
-              <span className="detail-value">{confidenceLabel(selectedHotspot.confidence)}</span>
+              <span className="detail-value">{confidenceLabel(selectedHotspot.properties.confidence)}</span>
             </div>
             <div className="detail-row">
               <span className="detail-label">Detectado em</span>
-              <span className="detail-value">{dateTime.format(new Date(selectedHotspot.acquiredAt))}</span>
+              <span className="detail-value">{dateTime.format(new Date(selectedHotspot.properties.acquiredAt))}</span>
             </div>
             <div className="detail-row">
               <span className="detail-label">Coordenada</span>
               <span className="detail-value">
-                {latitudeLabel(selectedHotspot.lat)}, {Math.abs(selectedHotspot.lon).toFixed(4)}°O
+                {coordinateLabel(selectedHotspot.geometry.coordinates)}
               </span>
             </div>
           </div>

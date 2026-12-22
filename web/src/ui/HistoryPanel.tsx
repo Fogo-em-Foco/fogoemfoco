@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { dayMonth, fullDate, HISTORY_DAYS, lastCompleteDay, shiftDate } from '../data/history'
 import type { HistoryDay, HistoryResponse } from '../data/types'
 
-// Histórico diário (#10): dia civil de São Paulo, só dias completos guardados pelo job.
+// Histórico diário (#10) do SIPAM, só do Brasil e congelado desde a V3 (DEC-023); sai na Fase 3. Dia civil de São Paulo, só dias completos guardados pelo job.
 // "Detecções registradas no dia"; nunca focos confirmados, risco ou severidade.
 
 // Fechado em telas estreitas e em telas baixas (celular deitado), onde cobriria a legenda.
@@ -41,7 +41,6 @@ export function HistoryPanel({ history }: { history: HistoryResponse }) {
   const mean = Math.round(totals.reduce((sum, value) => sum + value, 0) / totals.length)
   const min = days.reduce((a, b) => (b.total_detections < a.total_detections ? b : a))
   const max = days.reduce((a, b) => (b.total_detections > a.total_detections ? b : a))
-  // Mesmo dia do fallback: o último com is_complete === true.
   const last = lastCompleteDay(history) ?? days[days.length - 1]
   const ranking = Object.entries(last.by_state)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -57,7 +56,9 @@ export function HistoryPanel({ history }: { history: HistoryResponse }) {
       open={open}
       onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}
     >
-      <summary className="history-title">Últimos 30 dias · detecções registradas por dia</summary>
+      <summary className="history-title">
+        Histórico do Brasil (SIPAM) · detecções por dia até {dayMonth(last.date)}
+      </summary>
 
       <svg
         className="history-strip"
@@ -86,7 +87,9 @@ export function HistoryPanel({ history }: { history: HistoryResponse }) {
       </svg>
 
       <table className="visually-hidden">
-        <caption>Detecções registradas por dia nos últimos 30 dias (dia civil em São Paulo)</caption>
+        <caption>
+          Detecções registradas por dia no Brasil pelo SIPAM, até {fullDate(last.date)} (dia civil em São Paulo)
+        </caption>
         <thead>
           <tr>
             <th scope="col">Dia</th>
@@ -119,17 +122,9 @@ export function HistoryPanel({ history }: { history: HistoryResponse }) {
           </li>
         ))}
       </ul>
-      <p className="history-note">Dia civil em São Paulo; pode diferir da contagem das últimas 24 h.</p>
+      <p className="history-note">
+        Dados antigos do SIPAM, só do Brasil e sem novas atualizações. Não compare com o total mundial.
+      </p>
     </details>
-  )
-}
-
-/** Linha do fallback dentro do aviso cinza da #8. */
-export function FallbackLine({ day }: { day: HistoryDay }) {
-  return (
-    <p className="top-right-fallback">
-      <strong>Último dia completo:</strong> {fullDate(day.date)}, {number.format(day.total_detections)} detecções
-      registradas no dia (dado guardado, não ao vivo).
-    </p>
   )
 }

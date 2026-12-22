@@ -9,7 +9,7 @@ export type DataState =
   | { status: 'ready'; meta: HotspotsMeta; hotspots: Hotspot[]; receivedAt: number; refreshFailed: boolean }
   | { status: 'error'; message: string }
 
-const REFRESH_INTERVAL_MS = 5 * 60 * 1000
+const REFRESH_INTERVAL_MS = 10 * 60 * 1000
 
 export function useHotspots(
   hours: number,
@@ -36,7 +36,7 @@ export function useHotspots(
         setState({
           status: 'ready',
           meta: response.meta,
-          hotspots: response.hotspots,
+          hotspots: response.features,
           receivedAt: Date.now(),
           refreshFailed: false,
         })

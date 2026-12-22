@@ -15,26 +15,8 @@ setWorkerUrl('/maplibre-gl-worker.mjs')
 export const BRAZIL_CENTER: [number, number] = [-52, -10]
 export const INITIAL_ZOOM = 2.55
 
-const EMPTY: FeatureCollection<Point> = { type: 'FeatureCollection', features: [] }
-
-const hotspotsById = new Map<number, Hotspot>()
-
-export function toFeatureCollection(hotspots: Hotspot[]): FeatureCollection<Point> {
-  return {
-    type: 'FeatureCollection',
-    features: hotspots.map((spot) => ({
-      type: 'Feature' as const,
-      geometry: { type: 'Point' as const, coordinates: [spot.lon, spot.lat] },
-      properties: {
-        id: spot.id,
-        frp: spot.frp,
-        state: spot.state,
-        satellite: spot.satellite,
-        confidence: spot.confidence,
-        acquiredAt: spot.acquiredAt,
-      },
-    })),
-  }
+function toFeatureCollection(hotspots: Hotspot[]): FeatureCollection<Point> {
+  return { type: 'FeatureCollection', features: hotspots }
 }
 
 export function createGlobe(
@@ -58,19 +40,23 @@ export function createGlobe(
   map.addControl(new AttributionControl({ compact: false }), 'bottom-left')
 
   map.on('load', () => {
-    map.addSource('hotspots', { type: 'geojson', data: toFeatureCollection(getHotspots()) })
-
-    const allHotspots = getHotspots()
-    hotspotsById.clear()
-    for (const spot of allHotspots) hotspotsById.set(spot.id, spot)
+    // generateId: o id de cada ponto é a posição dele na lista enviada ao mapa.
+    map.addSource('hotspots', { type: 'geojson', data: toFeatureCollection(getHotspots()), generateId: true })
 
     if (onHotspotClick) {
       map.on('click', 'hotspots-core', (e) => {
         const feature = e.features?.[0]
-        if (!feature) return
-        const id = typeof feature.properties?.id === 'number' ? feature.properties.id : Number(feature.properties?.id)
-        const spot = hotspotsById.get(id)
-        if (spot) onHotspotClick(spot)
+        const spot = typeof feature?.id === 'number' ? getHotspots()[feature.id] : undefined
+        // Numa atualização, a lista nova chega antes de o mapa redesenhar: a posição só
+        // vale se o ponto desenhado ainda for o mesmo.
+        if (
+          spot &&
+          spot.properties.acquiredAt === feature?.properties.acquiredAt &&
+          spot.properties.frp === feature.properties.frp &&
+          spot.properties.satellite === feature.properties.satellite
+        ) {
+          onHotspotClick(spot)
+        }
       })
     }
 
@@ -110,8 +96,4 @@ export function createGlobe(
 export function updateHotspots(map: MapLibreMap, hotspots: Hotspot[]) {
   const source = map.getSource('hotspots') as GeoJSONSource | undefined
   source?.setData(toFeatureCollection(hotspots))
-  hotspotsById.clear()
-  for (const spot of hotspots) hotspotsById.set(spot.id, spot)
 }
-
-export { EMPTY }
