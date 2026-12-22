@@ -68,6 +68,7 @@ body {
   backdrop-filter: blur(6px);
   pointer-events: auto;
   min-width: 200px;
+  max-width: 340px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -120,10 +121,6 @@ body {
 
 .top-right-notice p {
   margin: 0;
-}
-
-.top-right-notice .top-right-fallback {
-  margin-top: 4px;
 }
 
 /* Histórico diário (#10): dentro do card, compacto; cor neutra para não parecer FRP. */
@@ -218,6 +215,11 @@ body {
   font-size: 10px;
   letter-spacing: 0.03em;
   color: var(--ink-soft);
+}
+
+.brand-desc a {
+  color: inherit;
+  pointer-events: auto;
 }
 
 /* Margem negativa alinha o ícone de 18px, centrado em 32px, à borda do texto. */

@@ -1,0 +1,159 @@
+"""Cliente da API da NASA FIRMS. Fonte única de detecções da V3 (DEC-022).
+
+A chave vai no caminho da URL. Por isso nenhuma mensagem de erro repete a URL, as
+exceções do httpx não são encadeadas e o log de requisições do httpx fica desligado.
+"""
+from __future__ import annotations
+
+import asyncio
+import csv
+import io
+import logging
+import os
+from datetime import date, datetime, timezone
+from typing import Literal
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from .config import (
+    FIRMS_BASE_URL,
+    FIRMS_DEADLINE_SECONDS,
+    FIRMS_INVALID_TOLERANCE,
+    FIRMS_MAX_DAY_RANGE,
+    FIRMS_MAX_INVALID_SHARE,
+    FIRMS_SOURCES,
+    FIRMS_TIMEOUT_SECONDS,
+    USER_AGENT,
+)
+
+# Em nível INFO o httpx registra a URL completa, com a chave dentro.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logger = logging.getLogger(__name__)
+
+COLUMNS = frozenset(
+    {
+        "latitude", "longitude", "bright_ti4", "scan", "track", "acq_date", "acq_time",
+        "satellite", "instrument", "confidence", "version", "bright_ti5", "frp", "daynight",
+    }
+)  # fmt: skip
+
+
+class FirmsError(RuntimeError):
+    """Falha ao falar com a FIRMS. A mensagem nunca contém a chave nem a URL."""
+
+
+class FirmsKeyMissing(FirmsError):
+    """Sem ``FIRMS_MAP_KEY``. O app sobe; só as rotas de detecção respondem 503."""
+
+
+class Detection(BaseModel):
+    model_config = ConfigDict(frozen=True, allow_inf_nan=False)
+
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    frp: float = Field(ge=0)
+    satellite: Literal["N20", "N21"]
+    confidence: Literal["l", "n", "h"]
+    daynight: Literal["D", "N"]
+    acquired_at: datetime
+
+
+def map_key() -> str:
+    key = os.environ.get("FIRMS_MAP_KEY", "").strip()
+    if not key:
+        raise FirmsKeyMissing("FIRMS_MAP_KEY não configurada")
+    return key
+
+
+def _acquired_at(acq_date: str, acq_time: str) -> datetime:
+    """``acq_time`` é HHMM em UTC sem zeros à esquerda: ``13`` é 00:13."""
+    return datetime.strptime(f"{acq_date} {acq_time.zfill(4)}", "%Y-%m-%d %H%M").replace(tzinfo=timezone.utc)
+
+
+def parse_csv(text: str) -> tuple[list[Detection], int]:
+    """Valida o CSV. Devolve (detecções, linhas inválidas); mudança de formato é erro."""
+    try:
+        return _parse(text)
+    except csv.Error:
+        raise FirmsError("a FIRMS devolveu um formato inesperado") from None
+
+
+def _parse(text: str) -> tuple[list[Detection], int]:
+    reader = csv.DictReader(io.StringIO(text))
+    # A FIRMS também manda avisos em texto puro: sem o cabeçalho certo, não é dado.
+    if not COLUMNS.issubset(reader.fieldnames or ()):
+        raise FirmsError("a FIRMS devolveu um formato inesperado")
+
+    detections: list[Detection] = []
+    invalid = 0
+    for row in reader:
+        try:
+            detections.append(
+                Detection(
+                    latitude=row["latitude"],
+                    longitude=row["longitude"],
+                    frp=row["frp"],
+                    satellite=row["satellite"],
+                    confidence=row["confidence"],
+                    daynight=row["daynight"],
+                    acquired_at=_acquired_at(row["acq_date"], row["acq_time"]),
+                )
+            )
+        except (AttributeError, TypeError, ValueError, ValidationError):
+            invalid += 1
+
+    total = len(detections) + invalid
+    if invalid:
+        logger.warning("FIRMS: %d de %d registros inválidos", invalid, total)
+    mostly_invalid = invalid * 2 > total
+    if mostly_invalid or (invalid > FIRMS_INVALID_TOLERANCE and invalid / total > FIRMS_MAX_INVALID_SHARE):
+        raise FirmsError(f"formato inesperado: {invalid} de {total} registros inválidos")
+    return detections, invalid
+
+
+async def _fetch_source(
+    client: httpx.AsyncClient, key: str, source: str, day: date, day_range: int
+) -> tuple[list[Detection], int]:
+    path = f"/api/area/csv/{key}/{source}/world/{day_range}/{day.isoformat()}"
+    try:
+        response = await client.get(path)
+    except httpx.TimeoutException:
+        raise FirmsError("tempo esgotado ao consultar a FIRMS") from None
+    except httpx.HTTPError as exc:
+        raise FirmsError(f"falha de rede ao consultar a FIRMS: {exc.__class__.__name__}") from None
+    if response.status_code != 200:
+        raise FirmsError(f"a FIRMS respondeu {response.status_code}")
+    # Dezenas de milhares de linhas: fora do event loop.
+    return await asyncio.to_thread(parse_csv, response.text)
+
+
+async def fetch_world(*, day: date, day_range: int = 1) -> tuple[list[Detection], int]:
+    """Detecções do mundo todo nos dois satélites, em ordem de horário.
+
+    Cobre ``day_range`` dias UTC a partir de ``day``. Se um satélite falhar, falha tudo:
+    metade dos pontos pareceria queda real.
+    """
+    if not 1 <= day_range <= FIRMS_MAX_DAY_RANGE:
+        raise ValueError(f"day_range deve ficar entre 1 e {FIRMS_MAX_DAY_RANGE}")
+    key = map_key()
+    try:
+        async with asyncio.timeout(FIRMS_DEADLINE_SECONDS):
+            results = await _fetch_all(key, day, day_range)
+    except TimeoutError:
+        raise FirmsError("tempo esgotado ao consultar a FIRMS") from None
+    detections = [detection for found, _ in results for detection in found]
+    detections.sort(key=lambda detection: detection.acquired_at)
+    return detections, sum(invalid for _, invalid in results)
+
+
+async def _fetch_all(key: str, day: date, day_range: int) -> list[tuple[list[Detection], int]]:
+    async with httpx.AsyncClient(
+        base_url=FIRMS_BASE_URL,
+        timeout=FIRMS_TIMEOUT_SECONDS,
+        headers={"User-Agent": USER_AGENT, "Accept": "text/csv"},
+        follow_redirects=False,
+    ) as client:
+        return await asyncio.gather(
+            *(_fetch_source(client, key, source, day, day_range) for source in FIRMS_SOURCES)
+        )

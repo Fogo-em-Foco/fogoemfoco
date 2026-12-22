@@ -1,47 +1,48 @@
 """Adaptador HTTP do Fogo-em-Foco.
 
-Buscar na SIPAM com limites, validar, filtrar o Brasil e entregar um JSON pequeno
-para a tela. O histórico diário (#9) lê um resumo por dia gravado no Postgres por um
-job agendado. Sem proxy de URL arbitrária.
+Buscar as detecções do mundo todo na NASA FIRMS, validar e entregar um GeoJSON para a
+tela. O histórico diário (#9) lê o resumo por dia já gravado no Postgres. Sem proxy de
+URL arbitrária.
 """
 from __future__ import annotations
 
+import asyncio
 import hmac
 import os
 import re
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Header, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from .brazil import BrazilMask
 from .cache import TtlCache
 from .config import (
     CACHE_TTL_SECONDS,
     DEFAULT_HOURS,
     DEV_ORIGINS,
+    FAILURE_TTL_SECONDS,
+    FOCOS_MAX_DAYS,
     HISTORY_DEFAULT_DAYS,
     HISTORY_MAX_DAYS,
     MAX_HOURS,
     MIN_HOURS,
 )
 from .db import DatabaseUnavailable, PostgresStore, connect
-from .history import run_daily, today_in_sao_paulo
-from .normalize import frp_band, normalize
-from .sipam import SipamError, fetch_detections
+from .firms import FirmsError, fetch_world
+from .geojson import encode
+from .history import today_in_sao_paulo
 
 WEB_DIST = Path(__file__).resolve().parent.parent.parent / "web" / "dist"
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 class State:
-    mask: BrazilMask | None = None
     cache: TtlCache | None = None
 
 
@@ -50,8 +51,7 @@ state = State()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    state.mask = BrazilMask.load()
-    state.cache = TtlCache(CACHE_TTL_SECONDS)
+    state.cache = TtlCache(CACHE_TTL_SECONDS, FAILURE_TTL_SECONDS)
     yield
 
 
@@ -66,60 +66,57 @@ app.add_middleware(
 )
 
 
-async def _build(hours: int | None, date: str | None) -> dict:
-    assert state.mask is not None
-
-    raw = await fetch_detections(hours=hours, date=date)
-    spots, total_source = normalize(raw, state.mask)
-
-    last = spots[-1].acquiredAt if spots else None
-    return {
-        "meta": {
-            "source": "SIPAM/CENSIPAM",
-            "generatedAt": datetime.now(timezone.utc).isoformat(),
-            "lastDetectionAt": last.strftime("%Y-%m-%dT%H:%M:%SZ") if last else None,
-            "totalSource": total_source,
-            "totalBrazil": len(spots),
-            "isSample": False,
-        },
-        "hotspots": [
-            {
-                **spot.model_dump(mode="json"),
-                "frpBand": frp_band(spot.frp),
-            }
-            for spot in spots
-        ],
-    }
+async def _build(hours: int | None, day: date | None) -> bytes:
+    now = datetime.now(timezone.utc)
+    if day is not None:
+        detections, invalid = await fetch_world(day=day)
+    else:
+        start = now - timedelta(hours=hours or DEFAULT_HOURS)
+        # A FIRMS só filtra por dia UTC: busca os dias que a janela toca e corta aqui.
+        detections, invalid = await fetch_world(day=start.date(), day_range=(now.date() - start.date()).days + 1)
+        detections = [detection for detection in detections if detection.acquired_at >= start]
+    return await asyncio.to_thread(encode, detections, invalid=invalid, generated_at=now)
 
 
 @app.get("/api/health")
 async def health() -> dict:
-    return {
-        "status": "ok",
-        "source": "SIPAM/CENSIPAM",
-        "statesLoaded": len(state.mask.shapes) if state.mask else 0,
-    }
+    return {"status": "ok", "source": "NASA FIRMS"}
 
 
 @app.get("/api/focos")
 async def focos(
     hours: int | None = Query(default=None, ge=MIN_HOURS, le=MAX_HOURS),
-    date: str | None = Query(default=None),
-) -> dict:
-    if date is not None:
+    date_param: str | None = Query(default=None, alias="date"),
+) -> Response:
+    """Detecções do mundo todo: últimas ``hours`` horas ou um dia UTC (``date``)."""
+    day: date | None = None
+    if date_param is not None:
         if hours is not None:
             raise HTTPException(status_code=422, detail="use 'hours' ou 'date', não os dois")
-        if not DATE_PATTERN.match(date):
-            raise HTTPException(status_code=422, detail="date deve ser YYYY-MM-DD")
+        day = _parse_day(date_param)
     else:
         hours = hours or DEFAULT_HOURS
 
     assert state.cache is not None
-    key = f"{hours}:{date}"
     try:
-        return await state.cache.get_or_create(key, lambda: _build(hours, date))
-    except SipamError as exc:
+        body = await state.cache.get_or_create(f"{hours}:{day}", lambda: _build(hours, day))
+    except FirmsError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    # Sempre gzip, mesmo sem Accept-Encoding: sem compressão, a Vercel recusaria a resposta.
+    return Response(body, media_type="application/geo+json", headers={"Content-Encoding": "gzip"})
+
+
+def _parse_day(value: str) -> date:
+    try:
+        if not DATE_PATTERN.match(value):
+            raise ValueError
+        day = date.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="date deve ser YYYY-MM-DD") from None
+    today = datetime.now(timezone.utc).date()
+    if not today - timedelta(days=FOCOS_MAX_DAYS - 1) <= day <= today:
+        raise HTTPException(status_code=422, detail=f"date deve estar nos últimos {FOCOS_MAX_DAYS} dias (UTC)")
+    return day
 
 
 @asynccontextmanager
@@ -144,33 +141,9 @@ async def cron_daily(authorization: str | None = Header(default=None)) -> JSONRe
         raise HTTPException(status_code=503, detail="CRON_SECRET não configurado")
     if not _cron_authorized(authorization):
         raise HTTPException(status_code=401, detail="não autorizado")
-    assert state.mask is not None
-
-    try:
-        async with open_store() as store:
-            results = await run_daily(store, state.mask)
-    except DatabaseUnavailable as exc:
-        raise HTTPException(status_code=503, detail=f"histórico indisponível: {exc}") from exc
-    except Exception as exc:  # noqa: BLE001 - erro de banco fora do upsert vira 503, sem detalhe
-        raise HTTPException(status_code=503, detail="histórico indisponível: erro no banco") from exc
-
-    body = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "days": [
-            {
-                "date": result.date.isoformat(),
-                "status": result.status,
-                "total_detections": result.total_detections,
-                "is_complete": result.is_complete,
-                "outside_day": result.outside_day,
-                "detail": result.detail,
-            }
-            for result in results
-        ],
-    }
-    # Se nenhum dia foi gravado, o log da Vercel mostra o disparo como falha.
-    status = 200 if any(result.status == "saved" for result in results) else 502
-    return JSONResponse(body, status_code=status)
+    # Pausado entre as Fases 1 e 2 da V3 (DEC-023): não consulta fonte nem banco. A Fase 2
+    # religa o job lendo a FIRMS e recupera estes dias.
+    return JSONResponse({"status": "paused", "days": []})
 
 
 @app.get("/api/historico")

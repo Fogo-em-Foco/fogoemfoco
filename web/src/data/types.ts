@@ -1,29 +1,28 @@
-export type Hotspot = {
-  id: number
-  frp: number
-  state: string
-  satellite: string
-  confidence: string
-  acquiredAt: string
-  lon: number
-  lat: number
+import type { Feature, FeatureCollection, Point } from 'geojson'
+
+// /api/focos (V3): GeoJSON mundial da NASA FIRMS. A fonte não numera as detecções.
+export type HotspotProperties = {
+  frp: number // MW
+  frpBand: number // 0..4, as faixas da legenda
+  satellite: 'N20' | 'N21'
+  dayNight: 'D' | 'N'
+  confidence: 'l' | 'n' | 'h'
+  acquiredAt: string // UTC
 }
+
+export type Hotspot = Feature<Point, HotspotProperties>
 
 export type HotspotsMeta = {
   source: string
   generatedAt: string
   lastDetectionAt: string | null
-  totalSource: number
-  totalBrazil: number
-  isSample: boolean
+  total: number
+  invalid: number
 }
 
-export type HotspotsResponse = {
-  meta: HotspotsMeta
-  hotspots: Hotspot[]
-}
+export type HotspotsResponse = FeatureCollection<Point, HotspotProperties> & { meta: HotspotsMeta }
 
-// /api/historico (#9): só dias completos, dia civil de São Paulo, sem coordenadas.
+// /api/historico (#9): dados do SIPAM só do Brasil, congelados desde a V3. Só dias completos, dia civil de São Paulo, sem coordenadas.
 export type HistoryDay = {
   date: string // AAAA-MM-DD
   total_detections: number
