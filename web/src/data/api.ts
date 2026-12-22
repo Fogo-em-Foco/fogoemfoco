@@ -1,4 +1,4 @@
-import type { HistoryResponse, HotspotsResponse } from './types'
+import type { HotspotsResponse } from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 
@@ -21,28 +21,10 @@ export async function fetchHotspots({ hours, date, signal }: FetchOptions): Prom
   return (await response.json()) as HotspotsResponse
 }
 
-export async function fetchHistory(days: number, signal?: AbortSignal): Promise<HistoryResponse> {
-  const response = await fetch(`${API_BASE}/api/historico?dias=${days}`, { signal })
-  if (!response.ok) throw new Error(`histórico respondeu ${response.status}`)
-  const body = (await response.json()) as HistoryResponse
-  // Um histórico malformado não pode derrubar a tela: vira "indisponível" no useHistory.
-  if (!Array.isArray(body?.days) || !body.days.every(isHistoryDay)) {
-    throw new Error('histórico em formato inesperado')
-  }
-  return body
-}
-
-function isHistoryDay(day: unknown): boolean {
-  if (typeof day !== 'object' || day === null) return false
-  const d = day as Record<string, unknown>
-  return (
-    typeof d.date === 'string' &&
-    /^\d{4}-\d{2}-\d{2}$/.test(d.date) &&
-    Number.isInteger(d.total_detections) &&
-    (d.total_detections as number) >= 0 &&
-    typeof d.is_complete === 'boolean' &&
-    typeof d.by_state === 'object' &&
-    d.by_state !== null &&
-    Object.values(d.by_state).every((value) => Number.isInteger(value))
-  )
+/** Token público do Mapbox, ou ``null`` se o servidor não tem um. */
+export async function fetchMapboxToken(signal?: AbortSignal): Promise<string | null> {
+  const response = await fetch(`${API_BASE}/api/config`, { signal })
+  if (!response.ok) throw new Error(`configuração respondeu ${response.status}`)
+  const body = (await response.json()) as { mapboxToken?: unknown }
+  return typeof body.mapboxToken === 'string' ? body.mapboxToken : null
 }

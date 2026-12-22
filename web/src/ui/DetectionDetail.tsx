@@ -1,0 +1,59 @@
+import { useEffect, useRef } from 'react'
+import type { Hotspot } from '../data/types'
+import { useLanguage } from '../i18n/language'
+
+const SATELLITE_NAMES = { N20: 'NOAA-20', N21: 'NOAA-21' }
+
+export function DetectionDetail({ spot, onClose }: { spot: Hotspot; onClose: () => void }) {
+  const { t, format } = useLanguage()
+  const { frp, satellite, confidence, dayNight, acquiredAt } = spot.properties
+
+  const titleRef = useRef<HTMLHeadingElement>(null)
+
+  // O foco vai para o cartão a cada detecção escolhida e volta para onde estava ao fechar.
+  useEffect(() => {
+    const previous = document.activeElement
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus()
+    }
+  }, [])
+  useEffect(() => titleRef.current?.focus(), [spot])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const rows = [
+    [t.detailPower, format.power(frp)],
+    [t.detailSatellite, SATELLITE_NAMES[satellite]],
+    [t.detailConfidence, t.confidence[confidence]],
+    [t.detailDayNight, t.dayNight[dayNight]],
+    [t.detailWhen, format.dateTime(new Date(acquiredAt))],
+    [t.detailCoordinates, format.coordinates(spot.geometry.coordinates)],
+  ]
+  return (
+    <section className="detail" aria-label={t.detailTitle}>
+      <header className="detail-header">
+        <h2 ref={titleRef} tabIndex={-1}>
+          {t.detailTitle}
+        </h2>
+        <button type="button" className="icon-button" aria-label={t.detailClose} onClick={onClose}>
+          ✕
+        </button>
+      </header>
+      <dl className="detail-rows">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="small">{t.detailNote}</p>
+    </section>
+  )
+}

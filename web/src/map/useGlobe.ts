@@ -1,0 +1,103 @@
+import type { Map as MapboxMap } from 'mapbox-gl'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { fetchMapboxToken } from '../data/api'
+import type { Hotspot } from '../data/types'
+import type { Language } from '../i18n/strings'
+
+export type GlobeStatus = 'loading' | 'ready' | 'unavailable' | 'unsupported'
+
+// Rede parada não dispara erro: depois disto a mensagem aparece, e some se o globo carregar.
+const SLOW_LOAD_MS = 30_000
+
+function hasWebGl2(): boolean {
+  const context = document.createElement('canvas').getContext('webgl2')
+  context?.getExtension('WEBGL_lose_context')?.loseContext()
+  return context !== null
+}
+
+/** Cria o globo uma vez (cada criação conta na cota do Mapbox) e o mantém em dia. */
+export function useGlobe(
+  containerRef: RefObject<HTMLDivElement | null>,
+  hotspots: Hotspot[] | null,
+  language: Language,
+  onSelect: (spot: Hotspot) => void,
+): GlobeStatus {
+  const [status, setStatus] = useState<GlobeStatus>('loading')
+  const mapRef = useRef<MapboxMap | null>(null)
+  // O mapa lê os valores mais recentes ao terminar de carregar, mesmo que cheguem antes dele.
+  const hotspotsRef = useRef<Hotspot[]>([])
+  const languageRef = useRef(language)
+  const updateRef = useRef<((map: MapboxMap, hotspots: Hotspot[]) => void) | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let timer: number | undefined
+    // O Mapbox só acompanha a janela; abrir ou fechar a sidebar muda apenas o contêiner.
+    const resizer = new ResizeObserver(() => mapRef.current?.resize())
+
+    function discard() {
+      window.clearTimeout(timer)
+      resizer.disconnect()
+      const map = mapRef.current
+      mapRef.current = null
+      map?.remove()
+    }
+
+    async function start() {
+      if (!hasWebGl2()) {
+        setStatus('unsupported')
+        return
+      }
+      timer = window.setTimeout(() => setStatus('unavailable'), SLOW_LOAD_MS)
+      try {
+        const token = await fetchMapboxToken(controller.signal)
+        if (controller.signal.aborted) return
+        if (!token) throw new Error('sem token')
+        // Só baixa a biblioteca do mapa quando ela vai ser usada.
+        const { createGlobe, updateHotspots } = await import('./globe')
+        if (controller.signal.aborted || !containerRef.current) return
+        updateRef.current = updateHotspots
+        mapRef.current = createGlobe({
+          container: containerRef.current,
+          token,
+          language: languageRef.current,
+          getHotspots: () => hotspotsRef.current,
+          onSelect,
+          onReady: () => {
+            window.clearTimeout(timer)
+            setStatus('ready')
+          },
+          onFailure: () => {
+            discard()
+            setStatus('unavailable')
+          },
+        })
+        resizer.observe(containerRef.current)
+      } catch (error: unknown) {
+        if (controller.signal.aborted) return
+        console.warn('Globo indisponível:', error instanceof Error ? error.message : 'erro')
+        discard()
+        setStatus('unavailable')
+      }
+    }
+
+    void start()
+    return () => {
+      controller.abort()
+      discard()
+    }
+  }, [containerRef, onSelect])
+
+  useEffect(() => {
+    if (!hotspots) return
+    hotspotsRef.current = hotspots
+    if (mapRef.current) updateRef.current?.(mapRef.current, hotspots)
+  }, [hotspots])
+
+  useEffect(() => {
+    languageRef.current = language
+    mapRef.current?.setLanguage(language)
+  }, [language])
+
+  return status
+}

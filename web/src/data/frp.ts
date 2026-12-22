@@ -23,7 +23,7 @@ export function frpBand(frp: number): FrpBand {
   return band
 }
 
-/** Expressão do MapLibre: cor por faixa de FRP. */
+/** Expressão do Mapbox: cor por faixa de FRP. */
 export const FRP_COLOR_EXPRESSION = [
   'step',
   ['coalesce', ['get', 'frp'], 0],
@@ -38,7 +38,7 @@ export const FRP_COLOR_EXPRESSION = [
   FRP_BANDS[4].color,
 ] as const
 
-/** Expressão do MapLibre: raio por faixa de FRP. */
+/** Expressão do Mapbox: raio por faixa de FRP. */
 export const FRP_RADIUS_EXPRESSION = [
   'step',
   ['coalesce', ['get', 'frp'], 0],
