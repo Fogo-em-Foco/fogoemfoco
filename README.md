@@ -12,7 +12,7 @@ Fogo em Foco opens on a 3D globe. Each dot marks a heat detection recorded by a 
 - **The side panel** shows the current time, the total number of detections worldwide and, for today, when the latest one was recorded (UTC, with GMT-3 as a reference). It can be closed, and starts closed on phones.
 - **The day bar** goes from today back to the previous 29 days: drag it and release to load that day.
 - **Click any dot** to open its details: FRP, satellite, confidence, day or night, detection time and approximate coordinates.
-- **Data facts** in the panel rotate through quick facts computed from the detections on screen, such as the highest FRP or the share recorded at night. Rest the mouse on the right or left half of the card, click it or tap it for the next or previous one.
+- **Data facts** in the panel rotate through quick facts computed from the detections on screen, such as the highest FRP or the share recorded at night. Click or tap the right or left half of the card for the next or previous one.
 - **English or Portuguese**, at `/en/` and `/pt/`. The root address opens today in English. A day has its own address, such as `/en/20122026` (DDMMYYYY); `/20122026` leads to the English one.
 
 ## Where the data comes from

@@ -321,7 +321,7 @@ a {
   position: relative;
   flex: 1 0 184px;
   flex-direction: column;
-  padding: 12px 26px 14px;
+  padding: 12px 18px 14px;
   color: #eef2fa;
   background:
     radial-gradient(120% 70% at 50% 118%, rgba(120, 170, 240, 0.55), rgba(36, 92, 190, 0.28) 45%, transparent 72%),
@@ -333,11 +333,6 @@ a {
   display: flex;
   align-items: center;
   gap: 14px;
-}
-
-/* O título pode usar a margem das setas, que ficam no meio da altura. */
-.facts .block-title {
-  margin-inline: -10px;
 }
 
 .facts .block-hint,
@@ -430,12 +425,9 @@ a {
 /* Metade esquerda e direita do cartão: anterior e próxima. A luz vem da borda e some antes do
    meio, sem linha dividindo o texto. */
 .fact-half {
-  --side: -1;
   position: absolute;
   inset: 0 50% 0 0;
-  display: flex;
-  align-items: center;
-  padding: 0 2px;
+  padding: 0;
   border: 0;
   border-radius: 14px 0 0 14px;
   background: none;
@@ -444,9 +436,7 @@ a {
 }
 
 .fact-half-next {
-  --side: 1;
   inset: 0 0 0 50%;
-  justify-content: flex-end;
   border-radius: 0 14px 14px 0;
 }
 
@@ -464,54 +454,20 @@ a {
   background: radial-gradient(95% 75% at 100% 50%, rgba(140, 185, 255, 0.34), transparent);
 }
 
-.fact-arrow {
-  position: relative;
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  border-radius: 50%;
-  background: rgba(170, 200, 250, 0.2);
-  opacity: 0;
-  transform: translateX(calc(var(--side) * -7px));
-  transition:
-    opacity 220ms ease,
-    transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    background-color 220ms ease;
-}
-
 .fact-half:focus-visible {
   outline: 2px solid #9cc2ff;
   outline-offset: -3px;
 }
 
-.fact-half:focus-visible .fact-arrow {
-  opacity: 1;
-  transform: none;
-}
-
 @media (hover: hover) {
-  .fact-half:hover::before,
-  .fact-half:hover .fact-arrow {
+  .fact-half:hover::before {
     opacity: 1;
-    transform: none;
   }
 }
 
-.fact-half:active .fact-arrow {
-  background: rgba(170, 200, 250, 0.5);
-}
-
-/* Com tela de toque, mesmo num notebook com mouse, as setas ficam sempre à vista. */
-@media (hover: none), (any-pointer: coarse) {
-  .fact-arrow {
-    opacity: 0.85;
-    transform: none;
-  }
-
-  .fact-half:active::before {
-    opacity: 1;
-  }
+.fact-half:active::before {
+  opacity: 1;
+  transition-duration: 0ms;
 }
 
 .visually-hidden {
@@ -587,21 +543,55 @@ a {
   border-radius: 50%;
 }
 
-/* Título e, embaixo dele, um relógio por linha. */
+/* Dois blocos embaixo do título: claros de dia, escuros à noite, cada um pela sua hora. */
 .clocks {
   margin-top: 12px;
 }
 
 .clocks p {
   display: grid;
-  margin-top: 2px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.clock {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 5px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  color: #29415f;
+  background: linear-gradient(160deg, #d3e6fa, #edf4fb);
+}
+
+.clock-night {
+  color: #c3cfe4;
+  background: linear-gradient(160deg, #0a1020, #22406f);
+}
+
+.clock strong {
+  font-size: 19px;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  color: #10233c;
   font-variant-numeric: tabular-nums;
 }
 
-.clocks p span {
-  display: grid;
-  grid-template-columns: 52px auto;
-  justify-content: start;
+.clock-night strong {
+  color: #fff;
+}
+
+.clock-colon {
+  animation: clock-colon 2s ease-in-out infinite;
+}
+
+@keyframes clock-colon {
+  50% {
+    opacity: 0.3;
+  }
 }
 
 .link-button {
@@ -805,8 +795,11 @@ a {
   }
 
   .clocks p {
-    margin-top: 0;
-    line-height: 1.3;
+    margin-top: 3px;
+  }
+
+  .clock {
+    padding-block: 3px;
   }
 
   .timeline input {
@@ -894,13 +887,9 @@ a {
 
   .fact,
   .fact-half::before,
-  .fact-arrow,
-  .facts-timer span {
+  .facts-timer span,
+  .clock-colon {
     animation: none;
     transition: none;
-  }
-
-  .fact-arrow {
-    transform: none;
   }
 }
