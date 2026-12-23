@@ -954,3 +954,63 @@ test('noon seen as a forecast is asked again once the day has passed', async () 
   expect(windHours().filter((hour) => hour === '2026-12-23T12')).toHaveLength(2)
   expect(windText()).toBe('estimativa para 12:00 UTC, a 10 m')
 })
+
+test('with reduced motion the wind stays off and each try shows how to turn the option off', async () => {
+  let reduced = true
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() {
+      return reduced && query.includes('reduced-motion')
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }))
+  const setReduced = (value: boolean) =>
+    act(async () => {
+      reduced = value
+      listeners.forEach((listener) => listener())
+    })
+  features = [spot]
+  await openWithGlobe('/pt/')
+  const wind = document.querySelector<HTMLButtonElement>('.wind .switch')!
+  expect(document.querySelector('.motion-notice')).toBeNull()
+
+  wind.focus()
+  await click('.wind .switch')
+  expect(text('.motion-notice h2')).toBe('Movimento reduzido está ativo')
+  expect(document.querySelectorAll('.motion-notice li')).toHaveLength(3)
+  expect(wind.getAttribute('aria-checked')).toBe('false')
+  expect(windHours()).toEqual([])
+  expect(windLayer()).toBeUndefined()
+
+  // Fechado, só volta com outra tentativa; o foco retorna ao interruptor.
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+  expect(document.querySelector('.motion-notice')).toBeNull()
+  expect(document.activeElement).toBe(wind)
+  // Com uma detecção aberta, um Esc fecha só o aviso.
+  await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  await click('.wind .switch')
+  expect(document.querySelector('.motion-notice')).not.toBeNull()
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+  expect(document.querySelector('.motion-notice')).toBeNull()
+  expect(document.querySelector('.detail')).not.toBeNull()
+  await click('.wind .switch')
+
+  // Quem já foi para outro controle continua nele quando o aviso sai.
+  const day = document.querySelector<HTMLInputElement>('.timeline input')!
+  day.focus()
+
+  // A opção foi desligada no aparelho: o aviso sai e o vento liga normalmente.
+  await setReduced(false)
+  expect(document.querySelector('.motion-notice')).toBeNull()
+  expect(document.activeElement).toBe(day)
+  expect(windLayer()).toBeUndefined()
+  await click('.wind .switch')
+  expect(windLayer()).toBeDefined()
+
+  // Ligada com o vento na tela: o vento sai, sem aviso que ninguém pediu.
+  await setReduced(true)
+  expect(windLayer()).toBeUndefined()
+  expect(wind.getAttribute('aria-checked')).toBe('false')
+  expect(document.querySelector('.motion-notice')).toBeNull()
+})

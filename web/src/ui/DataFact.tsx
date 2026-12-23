@@ -60,9 +60,16 @@ export function DataFact({ hotspots, meta, day, isToday }: DataFactProps) {
   const shown = facts[current]
   return (
     <section className="facts">
-      <h2 className="block-title">
-        {t.factTitle} <span className="block-hint">· {t.factNote}</span>
-      </h2>
+      <header className="facts-header">
+        <h2 className="block-title">
+          {t.factTitle}{' '}
+          <span className="block-hint">
+            <span className="hint-dot">· </span>
+            {t.factNote}
+          </span>
+        </h2>
+        <p className="facts-position">{t.factPosition(current + 1, facts.length)}</p>
+      </header>
       {/* Todas ocupam o mesmo lugar e só uma aparece: a troca não empurra o resto da sidebar. */}
       <div className={step === 1 ? 'facts-stack' : 'facts-stack facts-back'}>
         {facts.map(({ value, text, note }, position) => (
@@ -74,13 +81,10 @@ export function DataFact({ hotspots, meta, day, isToday }: DataFactProps) {
           </div>
         ))}
       </div>
-      <div className="facts-progress">
-        <div className="facts-timer" aria-hidden="true">
-          {SECONDS.map((second) => (
-            <span key={second} className={second < SECONDS_PER_FACT - spent ? undefined : 'spent'} />
-          ))}
-        </div>
-        <p className="facts-position">{t.factPosition(current + 1, facts.length)}</p>
+      <div className="facts-timer" aria-hidden="true">
+        {SECONDS.map((second) => (
+          <span key={second} className={second < SECONDS_PER_FACT - spent ? undefined : 'spent'} />
+        ))}
       </div>
       {/* Como uma carta: cada metade é um botão por cima do texto. */}
       <button type="button" className="fact-half" aria-label={t.factPrevious} onClick={() => turnTo(-1)} />

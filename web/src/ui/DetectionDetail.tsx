@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { Hotspot } from '../data/types'
 import { useLanguage } from '../i18n/language'
 import { SATELLITE_NAMES } from './satellites'
+import { useReturnFocus } from './useReturnFocus'
 
 type DetectionDetailProps = { spot: Hotspot; onClose: () => void; onBack: () => void }
 
@@ -12,22 +13,8 @@ export function DetectionDetail({ spot, onClose, onBack }: DetectionDetailProps)
   const titleRef = useRef<HTMLHeadingElement>(null)
 
   // O foco vai para o cartão a cada detecção escolhida e volta para onde estava ao fechar.
-  useEffect(() => {
-    const previous = document.activeElement
-    const card = titleRef.current?.closest('.detail')
-    return () => {
-      // Se o foco já está em outro lugar (a barra dos dias fecha o cartão), ele fica lá.
-      const active = document.activeElement
-      if (active && active !== document.body && !card?.contains(active)) return
-      if (!(previous instanceof HTMLElement)) return
-      // O botão da sidebar pode ter sumido enquanto o cartão estava aberto: vale o que ficou no lugar.
-      const visible = (element: Element) => getComputedStyle(element).visibility !== 'hidden'
-      const target = visible(previous)
-        ? previous
-        : [...document.querySelectorAll<HTMLElement>('[aria-controls="sidebar"]')].find(visible)
-      target?.focus()
-    }
-  }, [])
+  const cardRef = useRef<HTMLElement>(null)
+  useReturnFocus(cardRef)
   useEffect(() => titleRef.current?.focus(), [spot])
 
   useEffect(() => {
@@ -47,7 +34,7 @@ export function DetectionDetail({ spot, onClose, onBack }: DetectionDetailProps)
     [t.detailCoordinates, format.coordinates(spot.geometry.coordinates)],
   ]
   return (
-    <section className="detail" aria-label={t.detailTitle}>
+    <section ref={cardRef} className="detail" aria-label={t.detailTitle}>
       <header className="detail-header">
         <h2 ref={titleRef} tabIndex={-1}>
           {t.detailTitle}

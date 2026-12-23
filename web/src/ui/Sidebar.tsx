@@ -145,8 +145,10 @@ export function Sidebar({ selection, today, data, onRetry, tracks, wind, open, o
         <div className="sidebar-body">
           <Timeline selection={selection} today={today} />
           <Legend />
-          <Tracks {...tracks} />
-          <Wind {...wind} />
+          <div className="layers">
+            <Tracks {...tracks} />
+            <Wind {...wind} />
+          </div>
           {selection.kind === 'day' && data.status === 'ready' && (
             <DataFact hotspots={data.hotspots} meta={data.meta} day={selection.day} isToday={selection.isToday} />
           )}

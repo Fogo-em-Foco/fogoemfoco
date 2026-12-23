@@ -7,15 +7,26 @@ import { windAt, type WindField } from '../data/wind'
 const LAYER = 'wind'
 const CREDIT = 'wind-credit'
 
-const TRAIL = 14
+/** Pontos do rastro e o tempo entre eles: cada risco mostra os últimos 0,8 s do caminho. */
+const TRAIL = 17
 const TRAIL_STEP_S = 0.05
-/** Pixels por segundo para cada m/s, em qualquer zoom. */
-const PIXELS_PER_MS = 6
-const LIFE_S = { min: 1.6, spread: 2.4 }
+const LIFE_S = { min: 2, spread: 2.5 }
+const FADE_S = { in: 0.35, out: 0.6 }
 const LIMIT_LATITUDE = 84
-// Um risco para esta área de tela, em pixels.
-const AREA_PER_STREAK = 620
-const STREAKS = { min: 100, max: 1900 }
+const STREAKS = { min: 130, max: 1600 }
+/** Com o globo inteiro na tela o risco é mais fino e curto, para não cobrir o mapa; de perto, cresce.
+    Largura com a borda escura e área de mapa para cada risco, em pixels, e fração da velocidade. */
+const FAR = { zoom: 1.6, width: 4, speed: 0.8, area: 560 }
+const NEAR = { zoom: 4.5, width: 4.8, speed: 1, area: 950 }
+/** Quanto o zoom pode mudar durante a vida de um risco: o rastro antigo ficaria fora de escala.
+    Cada risco tem o seu limite, e quem sai volta em momentos diferentes: juntos, piscariam. */
+const zoomDrift = (index: number) => 0.4 + ((index % 16) / 15) * 0.5
+const COMEBACK_S = 1.2
+
+/** Pixels por segundo na tela, em qualquer zoom. A brisa também precisa andar à vista, então a
+    velocidade não é proporcional: só cresce com o vento. */
+export const screenSpeed = (metersPerSecond: number) =>
+  metersPerSecond < 0.2 ? 0 : 20 + 10 * metersPerSecond ** 0.75
 
 /** Do melhor para o mais leve: intervalo entre quadros e fração dos riscos. Desce um degrau quando
     a máquina não acompanha. */
@@ -23,17 +34,22 @@ const LEVELS = [
   { interval: 16, share: 1 },
   { interval: 33, share: 0.6 },
   { interval: 33, share: 0.35 },
-  { interval: 66, share: 0.2 },
+  { interval: 33, share: 0.2 },
 ]
 const FRAMES_MEASURED = 40
+// Cada trecho leva quatro pontos (x, y), o avanço no rastro das duas pontas e a força do risco.
+const FLOATS = 11
 
 const RADIANS = Math.PI / 180
 const mercatorY = (latitude: number) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (latitude * RADIANS) / 2)) / (2 * Math.PI)
 
 const VERTEX = `#version 300 es
+in vec2 a_before;
 in vec2 a_from;
 in vec2 a_to;
-in vec2 a_alpha;
+in vec2 a_after;
+in vec2 a_progress;
+in float a_strength;
 uniform mat4 u_mercator;
 uniform mat4 u_globe;
 uniform vec3 u_camera;
@@ -41,8 +57,9 @@ uniform float u_flat;
 uniform vec2 u_center;
 uniform float u_ratio;
 uniform vec2 u_viewport;
-uniform float u_half;
+uniform float u_width;
 out float v_side;
+out float v_half;
 out float v_alpha;
 const float PI = 3.141592653589793;
 
@@ -60,38 +77,56 @@ vec4 place(vec2 mercator, out float visible) {
   return u_flat > 0.0 ? mix(onGlobe / onGlobe.w, onMap / onMap.w, u_flat) : onGlobe;
 }
 
+vec2 onScreen(vec4 position) {
+  return position.xy / position.w * u_viewport * 0.5;
+}
+
 void main() {
   float seenFrom;
   float seenTo;
+  float unused;
   vec4 from = place(a_from, seenFrom);
   vec4 to = place(a_to, seenTo);
-  bool atEnd = gl_VertexID > 1;
-  v_side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0;
-  v_alpha = (atEnd ? a_alpha.y : a_alpha.x) * min(seenFrom, seenTo);
-  vec2 along = (to.xy / to.w - from.xy / from.w) * u_viewport;
-  float size = length(along);
-  if (v_alpha <= 0.0 || size <= 0.0 || from.w <= 0.0 || to.w <= 0.0) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vec2 start = onScreen(from);
+  vec2 end = onScreen(to);
+  float seen = min(seenFrom, seenTo) * a_strength;
+  // Os quatro cantos do trecho decidem juntos, só com valores iguais para todos. Quando cada ponta
+  // decidia por si, dois cantos ficavam no lugar e dois iam para fora: uma linha reta pela tela.
+  if (seen <= 0.0 || from.w <= 0.0 || to.w <= 0.0 || distance(start, end) < 0.01) {
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+    v_side = 0.0;
+    v_half = 0.0;
+    v_alpha = 0.0;
     return;
   }
+  bool atEnd = gl_VertexID > 1;
+  // A direção em cada ponta considera o trecho vizinho: a curva sai lisa, sem emendas.
+  vec2 along = atEnd ? onScreen(place(a_after, unused)) - start : end - onScreen(place(a_before, unused));
+  if (length(along) < 0.01) along = end - start;
+  vec2 across = normalize(vec2(-along.y, along.x));
+  float progress = atEnd ? a_progress.y : a_progress.x;
+  // Cresce da cauda até perto da cabeça e se fecha na ponta.
+  float shape = smoothstep(0.0, 0.8, progress) * (1.0 - 0.65 * smoothstep(0.92, 1.0, progress));
+  v_side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0;
+  v_half = 0.6 + (u_width * 0.5 - 0.6) * shape;
+  v_alpha = seen * pow(progress, 1.4);
   vec4 position = atEnd ? to : from;
-  vec2 across = vec2(-along.y, along.x) / size;
-  position.xy += across * v_side * u_half * 2.0 / u_viewport * position.w;
-  gl_Position = vec4(position.xy, 0.0, position.w);
+  gl_Position = vec4(position.xy / position.w + across * v_side * v_half * 2.0 / u_viewport, 0.0, 1.0);
 }`
 
 // Miolo claro com borda escura: aparece sobre o oceano, a areia e o gelo.
 const FRAGMENT = `#version 300 es
 precision highp float;
 in float v_side;
+in float v_half;
 in float v_alpha;
-uniform float u_half;
 out vec4 color;
 void main() {
-  float distance = abs(v_side) * u_half;
-  float core = (1.0 - smoothstep(0.35, 0.95, distance)) * 0.9;
-  float edge = (1.0 - smoothstep(1.3, u_half, distance)) * 0.75 * (1.0 - core);
-  color = vec4(vec3(0.93, 0.97, 1.0) * core + vec3(0.02, 0.04, 0.1) * edge, core + edge) * v_alpha;
+  float away = abs(v_side) * v_half;
+  float inner = v_half * 0.5;
+  float core = 1.0 - smoothstep(inner - 0.45, inner + 0.45, away);
+  float edge = (1.0 - smoothstep(v_half - 0.9, v_half, away)) * 0.6 * (1.0 - core);
+  color = vec4(vec3(0.95, 0.98, 1.0) * core + vec3(0.02, 0.04, 0.1) * edge, core + edge) * v_alpha;
 }`
 
 function multiply(a: ArrayLike<number>, b: ArrayLike<number>): number[] {
@@ -137,8 +172,6 @@ class WindLayer implements CustomLayerInterface {
   field: WindField
 
   private map: MapboxMap
-  // Quem pede menos movimento ao sistema vê os riscos parados.
-  private still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   private level: number
   private count = 0
   private longitude = new Float64Array(STREAKS.max)
@@ -147,7 +180,7 @@ class WindLayer implements CustomLayerInterface {
   private life = new Float64Array(STREAKS.max)
   private bornZoom = new Float64Array(STREAKS.max)
   private trail = new Float32Array(STREAKS.max * TRAIL * 2)
-  private vertices = new Float32Array(STREAKS.max * (TRAIL - 1) * 6)
+  private vertices = new Float32Array(STREAKS.max * (TRAIL - 1) * FLOATS)
   private resources: Resources | null = null
   private camera: [number, number, number] | null = null
   private lastFrame = 0
@@ -165,13 +198,11 @@ class WindLayer implements CustomLayerInterface {
   onAdd(_: MapboxMap, gl: WebGL2RenderingContext) {
     this.createResources(gl)
     this.map.on('webglcontextrestored', this.restore)
-    if (this.still) this.map.on('moveend', this.scatter)
   }
 
   onRemove(_: MapboxMap, gl: WebGL2RenderingContext) {
     this.stop()
     this.map.off('webglcontextrestored', this.restore)
-    this.map.off('moveend', this.scatter)
     if (!this.resources) return
     gl.deleteProgram(this.resources.program)
     gl.deleteBuffer(this.resources.buffer)
@@ -186,7 +217,6 @@ class WindLayer implements CustomLayerInterface {
   /** O vento da hora nova: os riscos seguem de onde estão, então nada pisca. */
   update(field: WindField) {
     this.field = field
-    if (this.still) this.scatter()
     this.map.triggerRepaint()
   }
 
@@ -202,12 +232,21 @@ class WindLayer implements CustomLayerInterface {
     gl.bindVertexArray(array)
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
     gl.bufferData(gl.ARRAY_BUFFER, this.vertices.byteLength, gl.DYNAMIC_DRAW)
-    ;['a_from', 'a_to', 'a_alpha'].forEach((name, index) => {
+    let offset = 0
+    for (const [name, size] of [
+      ['a_before', 2],
+      ['a_from', 2],
+      ['a_to', 2],
+      ['a_after', 2],
+      ['a_progress', 2],
+      ['a_strength', 1],
+    ] as const) {
       const at = gl.getAttribLocation(program, name)
       gl.enableVertexAttribArray(at)
-      gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 24, index * 8)
+      gl.vertexAttribPointer(at, size, gl.FLOAT, false, FLOATS * 4, offset)
       gl.vertexAttribDivisor(at, 1)
-    })
+      offset += size * 4
+    }
     gl.bindVertexArray(null)
     this.resources = { program, buffer, array, uniform: (name) => gl.getUniformLocation(program, name) }
     return this.resources
@@ -215,14 +254,23 @@ class WindLayer implements CustomLayerInterface {
 
   private wanted(): number {
     const { clientWidth, clientHeight } = this.map.getContainer()
-    const full = Math.min(STREAKS.max, (clientWidth * clientHeight) / AREA_PER_STREAK)
+    // De longe, o globo é um disco menor que a tela.
+    const disc = Math.PI * (1 / (RADIANS * this.degreesPerPixel())) ** 2
+    const full = Math.min(STREAKS.max, Math.min(disc, clientWidth * clientHeight) / this.byZoom('area'))
     return Math.round(Math.max(STREAKS.min, full * LEVELS[this.level].share))
   }
 
-  /** Graus por segundo para cada m/s: a mesma velocidade na tela em qualquer zoom. */
-  private scale(): number {
-    const circumference = 512 * 2 ** this.map.getZoom()
-    return (PIXELS_PER_MS * 360 * Math.cos(this.map.getCenter().lat * RADIANS)) / circumference
+  private byZoom(value: 'width' | 'speed' | 'area'): number {
+    const share = Math.min(1, Math.max(0, (this.map.getZoom() - FAR.zoom) / (NEAR.zoom - FAR.zoom)))
+    return FAR[value] + (NEAR[value] - FAR[value]) * share
+  }
+
+  /** Graus por pixel no meio da tela, medidos no próprio mapa: globo e mapa plano têm escalas diferentes. */
+  private degreesPerPixel(): number {
+    const { lng, lat } = this.map.getCenter()
+    const sample = 20 / 2 ** this.map.getZoom()
+    const [here, there] = [lat, lat - Math.sign(lat || 1) * sample].map((latitude) => this.map.project([lng, latitude]))
+    return sample / Math.hypot(there.x - here.x, there.y - here.y)
   }
 
   private visible(longitude: number, latitude: number): boolean {
@@ -236,17 +284,27 @@ class WindLayer implements CustomLayerInterface {
     return x > -60 && y > -60 && x < clientWidth + 60 && y < clientHeight + 60
   }
 
-  /** Nasce num ponto qualquer da tela, para a densidade ser igual em todo zoom. Fora do globo, espera. */
-  private birth(index: number) {
+  /** Um ponto qualquer do mapa que aparece na tela, para a densidade ser igual em todo zoom. */
+  private pick() {
     const { clientWidth, clientHeight } = this.map.getContainer()
-    const [x, y] = [Math.random() * clientWidth, Math.random() * clientHeight]
-    const { lng, lat } = this.map.unproject([x, y])
-    const back = this.map.project([lng, lat])
-    const onGlobe = Math.hypot(back.x - x, back.y - y) < 2 && Math.abs(lat) < LIMIT_LATITUDE
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const [x, y] = [Math.random() * clientWidth, Math.random() * clientHeight]
+      const { lng, lat } = this.map.unproject([x, y])
+      const back = this.map.project([lng, lat])
+      // Um ponto do céu volta em outro lugar.
+      if (Math.hypot(back.x - x, back.y - y) < 2 && Math.abs(lat) < LIMIT_LATITUDE) return { lng, lat }
+    }
+    return null
+  }
+
+  /** Sem lugar no globo, o risco espera o próximo passo. */
+  private birth(index: number) {
+    const place = this.pick()
+    const { lng, lat } = place ?? { lng: 0, lat: 0 }
     this.longitude[index] = lng
     this.latitude[index] = lat
     this.age[index] = 0
-    this.life[index] = onGlobe ? LIFE_S.min + Math.random() * LIFE_S.spread : 0
+    this.life[index] = place ? LIFE_S.min + Math.random() * LIFE_S.spread : 0
     this.bornZoom[index] = this.map.getZoom()
     const start = index * TRAIL * 2
     for (let at = start; at < start + TRAIL * 2; at += 2) {
@@ -258,8 +316,10 @@ class WindLayer implements CustomLayerInterface {
   private move(index: number, seconds: number, scale: number) {
     const latitude = this.latitude[index]
     const [east, north] = windAt(this.field, this.longitude[index], latitude)
-    this.longitude[index] += (east * scale * seconds) / Math.cos(latitude * RADIANS)
-    this.latitude[index] += north * scale * seconds
+    const wind = Math.hypot(east, north)
+    const degrees = wind > 0 ? (screenSpeed(wind) / wind) * scale * seconds : 0
+    this.longitude[index] += (east * degrees) / Math.cos(latitude * RADIANS)
+    this.latitude[index] += north * degrees
     this.age[index] += seconds
     if (Math.abs(this.latitude[index]) > LIMIT_LATITUDE) this.life[index] = 0
     const head = (index + 1) * TRAIL * 2 - 2
@@ -275,67 +335,65 @@ class WindLayer implements CustomLayerInterface {
 
   private advance(seconds: number) {
     const wanted = this.wanted()
-    for (let index = this.count; index < wanted; index++) {
-      this.birth(index)
+    for (; this.count < wanted; this.count++) {
+      this.birth(this.count)
       // Idades misturadas: senão todos nasceriam e sumiriam juntos.
-      this.age[index] = Math.random() * this.life[index]
+      this.age[this.count] = Math.random() * this.life[this.count]
     }
-    this.count = wanted
-    this.sinceStep += seconds
-    const step = this.sinceStep >= TRAIL_STEP_S
-    if (step) this.sinceStep %= TRAIL_STEP_S
-    const [scale, zoom] = [this.scale(), this.map.getZoom()]
-    for (let index = 0; index < wanted; index++) {
-      if (step) {
-        this.shift(index)
-        const gone =
-          this.age[index] >= this.life[index] ||
-          // Depois de muito zoom, o rastro antigo viraria um traço enorme.
-          Math.abs(zoom - this.bornZoom[index]) > 0.7 ||
+    const [scale, zoom] = [this.degreesPerPixel() * this.byZoom('speed'), this.map.getZoom()]
+    // O rastro anda pelo tempo, e não por quadro: com quadros lentos ele piscaria.
+    for (let left = seconds; left > 0; ) {
+      const piece = Math.min(left, TRAIL_STEP_S - this.sinceStep)
+      left -= piece
+      this.sinceStep += piece
+      const step = this.sinceStep >= TRAIL_STEP_S - 1e-9
+      if (step) this.sinceStep = 0
+      for (let index = 0; index < this.count; index++) {
+        this.move(index, piece, scale)
+        if (!step) continue
+        const old = this.age[index] >= this.life[index]
+        const lost =
+          Math.abs(zoom - this.bornZoom[index]) >= zoomDrift(index) ||
           !this.visible(this.longitude[index], this.latitude[index])
-        if (gone) this.birth(index)
+        if (!old && !lost) this.shift(index)
+        else if (index < wanted) {
+          this.birth(index)
+          // Idade negativa: anda sem aparecer até a sua vez.
+          if (lost && this.life[index] > 0) this.age[index] = -Math.random() * COMEBACK_S
+        }
+        // Riscos a mais saem no fim da vida deles, sem sumir de uma vez.
+        else this.life[index] = 0
       }
-      this.move(index, seconds, scale)
     }
-  }
-
-  /** Riscos parados: cada um já com o rastro completo. */
-  private scatter = () => {
-    this.count = this.wanted()
-    this.sinceStep = 0
-    const scale = this.scale()
-    for (let index = 0; index < this.count; index++) {
-      this.birth(index)
-      const onGlobe = this.life[index] > 0
-      for (let step = 1; step < TRAIL; step++) {
-        this.shift(index)
-        this.move(index, TRAIL_STEP_S, scale)
-      }
-      if (onGlobe && this.life[index] > 0) [this.age[index], this.life[index]] = [1, 3]
-    }
-    this.map.triggerRepaint()
   }
 
   private fill(): number {
-    const passed = this.still ? 0 : this.sinceStep / TRAIL_STEP_S
+    const passed = this.sinceStep / TRAIL_STEP_S
+    const zoom = this.map.getZoom()
     let at = 0
     for (let index = 0; index < this.count; index++) {
-      const strength = Math.min(1, this.age[index] / 0.4, (this.life[index] - this.age[index]) / 0.5)
+      const strength = Math.min(
+        1,
+        this.age[index] / FADE_S.in,
+        (this.life[index] - this.age[index]) / FADE_S.out,
+        (zoomDrift(index) - Math.abs(zoom - this.bornZoom[index])) * 3,
+      )
       if (strength <= 0) continue
-      const start = index * TRAIL * 2
-      for (let piece = 0; piece < TRAIL - 1; piece++) {
-        const from = start + piece * 2
-        // A cauda some aos poucos, sem degraus quando o rastro anda uma casa.
-        const fade = (place: number) => strength * Math.max(0, Math.min(1, (place - passed) / (TRAIL - 2)))
-        this.vertices[at++] = this.trail[from]
-        this.vertices[at++] = this.trail[from + 1]
-        this.vertices[at++] = this.trail[from + 2]
-        this.vertices[at++] = this.trail[from + 3]
-        this.vertices[at++] = fade(piece)
-        this.vertices[at++] = fade(piece + 1)
+      const first = index * TRAIL * 2
+      const last = first + (TRAIL - 1) * 2
+      for (let place = 0; place < TRAIL - 1; place++) {
+        const from = first + place * 2
+        for (const point of [Math.max(first, from - 2), from, from + 2, Math.min(last, from + 4)]) {
+          this.vertices[at++] = this.trail[point]
+          this.vertices[at++] = this.trail[point + 1]
+        }
+        // De 0, na cauda, a 1, na cabeça; desliza entre duas casas para a cauda sumir sem degraus.
+        this.vertices[at++] = Math.max(0, (place - passed) / (TRAIL - 1 - passed))
+        this.vertices[at++] = Math.max(0, (place + 1 - passed) / (TRAIL - 1 - passed))
+        this.vertices[at++] = strength
       }
     }
-    return at / 6
+    return at / FLOATS
   }
 
   private measure(gap: number) {
@@ -360,13 +418,9 @@ class WindLayer implements CustomLayerInterface {
     this.camera = globe && (transition ?? 0) < 0.5 ? cameraOf(globe) : null
 
     const now = performance.now()
-    if (this.still) {
-      if (this.count === 0) this.scatter()
-    } else {
-      if (this.lastFrame) this.measure(now - this.lastFrame)
-      this.advance(this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0)
-      this.lastFrame = now
-    }
+    if (this.lastFrame) this.measure(now - this.lastFrame)
+    this.advance(this.lastFrame ? Math.min(0.2, (now - this.lastFrame) / 1000) : 0)
+    this.lastFrame = now
 
     const { program, buffer, array, uniform } = this.resources ?? this.createResources(gl)
     const pieces = this.fill()
@@ -375,7 +429,7 @@ class WindLayer implements CustomLayerInterface {
     gl.useProgram(program)
     gl.bindVertexArray(array)
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.vertices, 0, pieces * 6)
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.vertices, 0, pieces * FLOATS)
     gl.uniformMatrix4fv(uniform('u_mercator'), false, matrix)
     gl.uniformMatrix4fv(uniform('u_globe'), false, globe ?? matrix)
     gl.uniform3fv(uniform('u_camera'), globe ? cameraOf(globe) : [0, 0, 0])
@@ -383,7 +437,7 @@ class WindLayer implements CustomLayerInterface {
     gl.uniform2f(uniform('u_center'), center?.[0] ?? middle.lng / 360 + 0.5, center?.[1] ?? mercatorY(middle.lat))
     gl.uniform1f(uniform('u_ratio'), globe ? (ratio ?? 1) : 1)
     gl.uniform2f(uniform('u_viewport'), clientWidth, clientHeight)
-    gl.uniform1f(uniform('u_half'), 2.3)
+    gl.uniform1f(uniform('u_width'), this.byZoom('width'))
     gl.disable(gl.DEPTH_TEST)
     gl.disable(gl.STENCIL_TEST)
     gl.disable(gl.CULL_FACE)
@@ -392,7 +446,6 @@ class WindLayer implements CustomLayerInterface {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pieces)
     gl.bindVertexArray(null)
 
-    if (this.still) return
     window.clearTimeout(this.timer)
     const { interval } = LEVELS[this.level]
     if (interval <= 16) this.map.triggerRepaint()

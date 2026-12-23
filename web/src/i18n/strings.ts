@@ -52,6 +52,16 @@ const en = {
   windLoading: 'Loading wind…',
   windUnavailable: 'Wind unavailable.',
 
+  motionTitle: 'Reduced motion is on',
+  motionText:
+    'Your device or browser is set to reduce motion, so the wind will not work properly here. To see it, turn that option off:',
+  motionSteps: [
+    ['iPhone/iPad', 'Settings > Accessibility > Motion > turn off Reduce Motion.'],
+    ['Android', 'Settings > Accessibility > turn off Remove animations.'],
+    ['Computer', 'in the system or browser settings, uncheck the reduce motion option.'],
+  ],
+  motionClose: 'Close notice',
+
   dayTitle: 'Day',
   today: 'Today',
   chooseDay: 'Choose the day',
@@ -171,6 +181,16 @@ const pt: Strings = {
   windDay: (time) => `estimativa para ${time}, a 10\u00a0m`,
   windLoading: 'Carregando vento…',
   windUnavailable: 'Vento indisponível.',
+
+  motionTitle: 'Movimento reduzido está ativo',
+  motionText:
+    'Seu dispositivo ou navegador está com a opção de reduzir movimento ativa, então o vento não vai funcionar corretamente aqui. Para ver o vento, desligue essa opção:',
+  motionSteps: [
+    ['iPhone/iPad', 'Ajustes > Acessibilidade > Movimento > desligar Reduzir movimento.'],
+    ['Android', 'Configurações > Acessibilidade > desativar Remover animações.'],
+    ['Computador', 'nas configurações do sistema ou do navegador, desmarque a opção de reduzir movimento.'],
+  ],
+  motionClose: 'Fechar aviso',
 
   dayTitle: 'Dia',
   today: 'Hoje',
