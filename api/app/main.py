@@ -29,17 +29,20 @@ from .config import (
     CACHE_TTL_SECONDS,
     CDN_RECENT_DAY,
     CDN_SETTLED_DAY,
+    CDN_TRACKS,
     DEFAULT_HOURS,
     DEV_ORIGINS,
     FAILURE_TTL_SECONDS,
     FOCOS_MAX_DAYS,
     MAX_HOURS,
     MIN_HOURS,
+    ORBIT_TTL_SECONDS,
 )
 from .daily import run_daily
 from .db import DatabaseUnavailable, PostgresStore, connect
 from .firms import Detection, FirmsError, fetch_world, read_stored
 from .geojson import encode
+from .orbits import OrbitError, encode_day, fetch_orbits
 
 WEB_DIST = Path(__file__).resolve().parent.parent.parent / "web" / "dist"
 logger = logging.getLogger(__name__)
@@ -52,6 +55,7 @@ SHARED_DAY = re.compile(r"[0-9]{8}")
 
 class State:
     cache: TtlCache | None = None
+    orbits: TtlCache | None = None
 
 
 state = State()
@@ -60,6 +64,7 @@ state = State()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     state.cache = TtlCache(CACHE_TTL_SECONDS, FAILURE_TTL_SECONDS)
+    state.orbits = TtlCache(ORBIT_TTL_SECONDS, FAILURE_TTL_SECONDS)
     yield
 
 
@@ -144,6 +149,25 @@ async def focos(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     # Sempre gzip, mesmo sem Accept-Encoding: sem compressão, a Vercel recusaria a resposta.
     return Response(body, media_type="application/geo+json", headers={"Content-Encoding": "gzip"} | headers)
+
+
+@app.get("/api/trajetorias")
+async def trajetorias(date_param: str = Query(alias="date")) -> Response:
+    """Posição dos dois satélites, minuto a minuto, num dia UTC. Só vai ao CelesTrak sem cópia em memória."""
+    day = _parse_day(date_param)
+    assert state.orbits is not None
+    cache = state.orbits
+
+    async def build() -> bytes:
+        return await asyncio.to_thread(encode_day, await cache.get_or_create("orbits", fetch_orbits), day)
+
+    try:
+        body = await cache.get_or_create(day.isoformat(), build)
+    except OrbitError as exc:
+        logger.warning("trajetórias: %s", exc)
+        raise HTTPException(status_code=503, detail="trajetórias indisponíveis") from exc
+    headers = {"Content-Encoding": "gzip", "Vercel-CDN-Cache-Control": CDN_TRACKS}
+    return Response(body, media_type="application/json", headers=headers)
 
 
 def _parse_day(value: str) -> date:

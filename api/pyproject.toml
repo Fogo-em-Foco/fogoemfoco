@@ -5,8 +5,10 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.168.1",
     "httpx>=0.29.0",
+    "numpy>=2.5",
     "psycopg[binary]>=3.2",
     "pydantic>=2.14.4",
+    "sgp4>=2.27",
     "shapely>=2.2.0",
     "tzdata>=2026.6",
     "uvicorn[standard]>=0.57.0",
