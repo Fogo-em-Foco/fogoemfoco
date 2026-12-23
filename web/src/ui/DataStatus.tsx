@@ -62,8 +62,7 @@ export function DataStatus({ selection, today, data, onRetry }: DataStatusProps)
         ))}
       {last && (
         <p className="status-last">
-          {t.lastUpdated(formatAge(now - last.getTime()) ?? t.underOneMinute)}
-          <br />
+          <span>{t.lastUpdated(formatAge(now - last.getTime()) ?? t.underOneMinute)}</span>{' '}
           <time dateTime={last.toISOString()}>
             {CLOCKS.map((zone) => `${zone.format.format(last)} ${zone.label}`).join(' · ')}
           </time>

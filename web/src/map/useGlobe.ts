@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { fetchMapboxToken } from '../data/api'
 import type { Hotspot } from '../data/types'
 import type { TracksView } from '../data/useTracks'
+import type { WindField } from '../data/wind'
 import type { Language } from '../i18n/strings'
 
 export type GlobeStatus = 'loading' | 'ready' | 'unavailable' | 'unsupported'
@@ -22,6 +23,7 @@ export function useGlobe(
   containerRef: RefObject<HTMLDivElement | null>,
   hotspots: Hotspot[] | null,
   tracks: TracksView | null,
+  wind: WindField | null,
   language: Language,
   coveredLeft: number,
   onSelect: (spot: Hotspot) => void,
@@ -116,6 +118,10 @@ export function useGlobe(
   useEffect(() => {
     if (status === 'ready' && mapRef.current) moduleRef.current?.showTracks(mapRef.current, tracks)
   }, [tracks, status])
+
+  useEffect(() => {
+    if (status === 'ready' && mapRef.current) moduleRef.current?.showWind(mapRef.current, wind)
+  }, [wind, status])
 
   const showDefaultView = useCallback(() => {
     if (mapRef.current) moduleRef.current?.flyToDefaultView(mapRef.current)

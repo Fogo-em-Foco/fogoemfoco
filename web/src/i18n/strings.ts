@@ -37,13 +37,30 @@ const en = {
   totalsInPanel: 'The totals are still in the panel.',
 
   legendTitle: 'Fire radiative power (FRP, MW)',
-  legendNote: 'Energy released at the time of detection. It does not indicate size or severity.',
+  legendNote: 'Energy at the time of detection, not size or severity.',
 
   tracksTitle: 'Satellite tracks',
   tracksToday: 'Last orbit of each satellite. Calculated, approximate position.',
   tracksDay: 'Each satellite’s orbits that day. Calculated, approximate position.',
   tracksLoading: 'Loading tracks…',
   tracksUnavailable: 'Tracks unavailable right now.',
+
+  // Vento de um modelo: nunca "tempo real". O horário é o do arquivo, já formatado.
+  windTitle: 'Wind',
+  windToday: (time: string) => `forecast for ${time}, at 10\u00a0m`,
+  windDay: (time: string) => `estimate for ${time}, at 10\u00a0m`,
+  windLoading: 'Loading wind…',
+  windUnavailable: 'Wind unavailable.',
+
+  motionTitle: 'Reduced motion is on',
+  motionText:
+    'Your device or browser is set to reduce motion, so the wind will not work properly here. To see it, turn that option off:',
+  motionSteps: [
+    ['iPhone/iPad', 'Settings > Accessibility > Motion > turn off Reduce Motion.'],
+    ['Android', 'Settings > Accessibility > turn off Remove animations.'],
+    ['Computer', 'in the system or browser settings, uncheck the reduce motion option.'],
+  ],
+  motionClose: 'Close notice',
 
   dayTitle: 'Day',
   today: 'Today',
@@ -151,13 +168,29 @@ const pt: Strings = {
   totalsInPanel: 'Os totais continuam no painel.',
 
   legendTitle: 'Potência radiativa (FRP, MW)',
-  legendNote: 'Energia emitida no momento da detecção. Não indica tamanho nem gravidade.',
+  legendNote: 'Energia no momento da detecção, não tamanho nem gravidade.',
 
   tracksTitle: 'Trajetórias dos satélites',
   tracksToday: 'Última volta de cada satélite. Posição calculada, aproximada.',
   tracksDay: 'Voltas de cada satélite no dia. Posição calculada, aproximada.',
   tracksLoading: 'Carregando trajetórias…',
   tracksUnavailable: 'Trajetórias indisponíveis no momento.',
+
+  windTitle: 'Vento',
+  windToday: (time) => `previsão para ${time}, a 10\u00a0m`,
+  windDay: (time) => `estimativa para ${time}, a 10\u00a0m`,
+  windLoading: 'Carregando vento…',
+  windUnavailable: 'Vento indisponível.',
+
+  motionTitle: 'Movimento reduzido está ativo',
+  motionText:
+    'Seu dispositivo ou navegador está com a opção de reduzir movimento ativa, então o vento não vai funcionar corretamente aqui. Para ver o vento, desligue essa opção:',
+  motionSteps: [
+    ['iPhone/iPad', 'Ajustes > Acessibilidade > Movimento > desligar Reduzir movimento.'],
+    ['Android', 'Configurações > Acessibilidade > desativar Remover animações.'],
+    ['Computador', 'nas configurações do sistema ou do navegador, desmarque a opção de reduzir movimento.'],
+  ],
+  motionClose: 'Fechar aviso',
 
   dayTitle: 'Dia',
   today: 'Hoje',

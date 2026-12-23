@@ -5,15 +5,17 @@ import { selectionFromPath } from './data/day'
 import { useHotspots } from './data/useHotspots'
 import { useToday } from './data/useToday'
 import { useTracks } from './data/useTracks'
+import { useWind } from './data/useWind'
 import { useLanguage } from './i18n/language'
 import { useGlobe } from './map/useGlobe'
 import { usePath } from './navigation'
 import { DetectionDetail } from './ui/DetectionDetail'
+import { MotionNotice } from './ui/MotionNotice'
 import { Sidebar } from './ui/Sidebar'
-import { COMPACT_QUERY, useMediaQuery } from './ui/useMediaQuery'
+import { COMPACT_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from './ui/useMediaQuery'
 
 // A descrição em português cabe numa linha e o ✕ fica com 20 px de cada lado.
-const SIDEBAR_PX = 400
+const SIDEBAR_PX = 416
 
 function App() {
   const { language, t } = useLanguage()
@@ -36,9 +38,17 @@ function App() {
   const day = selection.kind === 'day' ? selection.day : null
   const { data, retry } = useHotspots(day, day === today)
 
-  // Desligada ao abrir; trocar de dia ou idioma mantém a escolha.
+  // Desligadas ao abrir; trocar de dia ou idioma mantém a escolha.
   const [tracksOn, setTracksOn] = useState(false)
   const tracks = useTracks(day, day === today, tracksOn)
+  const [windOn, setWindOn] = useState(false)
+  const wind = useWind(day, day === today, windOn)
+  // Com movimento reduzido o vento não liga: o clique explica por quê. Só um novo clique repete o aviso.
+  const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY)
+  const [motionNotice, setMotionNotice] = useState(false)
+  if (reducedMotion && windOn) setWindOn(false)
+  if (!reducedMotion && motionNotice) setMotionNotice(false)
+  const closeMotionNotice = useCallback(() => setMotionNotice(false), [])
 
   // Outro dia fecha o detalhe: a detecção não existe nos dados novos.
   const [detailDay, setDetailDay] = useState(day)
@@ -53,6 +63,7 @@ function App() {
     containerRef,
     day && data.status === 'ready' ? data.hotspots : null,
     tracks.state.view,
+    wind.state.view?.data ?? null,
     language,
     open && !compact ? SIDEBAR_PX : 0,
     select,
@@ -86,6 +97,12 @@ function App() {
           state: tracks.state,
           onRetry: tracks.retry,
         }}
+        wind={{
+          on: windOn,
+          onToggle: () => (reducedMotion ? setMotionNotice(true) : setWindOn(!windOn)),
+          state: wind.state,
+          onRetry: wind.retry,
+        }}
         open={open}
         onToggle={() => setChoice(!open)}
       />
@@ -96,6 +113,7 @@ function App() {
         </p>
         {selected && <DetectionDetail spot={selected} onClose={closeDetail} onBack={backToDefaultView} />}
       </main>
+      {motionNotice && <MotionNotice onClose={closeMotionNotice} />}
     </div>
   )
 }

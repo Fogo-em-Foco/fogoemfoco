@@ -17,6 +17,7 @@ function build(numbers: string, dates: string, monthStyle: '2-digit' | 'short', 
     /** Um dia UTC ("2026-12-20"): 20/12/2026 ou 20 Dec 2026. */
     day: (value: string) => fullDay.format(new Date(value)),
     shortDay: (value: string) => day.format(new Date(value)),
+    hour: (date: Date) => `${time.format(date)} UTC`,
     dateTime: (date: Date) => `${day.format(date)}, ${time.format(date)} UTC`,
     coordinates: ([lon, lat]: number[]) =>
       `${degrees.format(Math.abs(lat))}° ${lat >= 0 ? 'N' : 'S'}, ${degrees.format(Math.abs(lon))}° ${lon >= 0 ? east : west}`,

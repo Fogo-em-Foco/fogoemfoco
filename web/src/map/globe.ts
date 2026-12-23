@@ -5,8 +5,10 @@ import { FRP_COLOR_EXPRESSION, FRP_RADIUS_EXPRESSION } from '../data/frp'
 import type { Hotspot } from '../data/types'
 import { STRINGS, type Language } from '../i18n/strings'
 import { stopTracks } from './tracks'
+import { stopWind } from './wind'
 
 export { showTracks } from './tracks'
+export { showWind } from './wind'
 
 const INITIAL_CENTER: [number, number] = [-20, 5]
 // Numa tela estreita o globo abre menor, para caber inteiro.
@@ -177,7 +179,10 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
   coveredLeft.set(map, options.coveredLeft)
   map.setPadding({ left: options.coveredLeft })
   keepCoveredLeft(map)
-  map.on('remove', () => stopTracks(map))
+  map.on('remove', () => {
+    stopTracks(map)
+    stopWind(map)
+  })
 
   let styleLoaded = false
   map.on('error', (event) => {

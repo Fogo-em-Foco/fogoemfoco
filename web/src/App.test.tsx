@@ -71,8 +71,8 @@ vi.mock('mapbox-gl', () => {
     getSource(id: string) {
       return id === 'tracks' ? this.tracks : { setData: this.setData }
     }
-    removeSource() {
-      this.tracks = null
+    removeSource(id: string) {
+      if (id === 'tracks') this.tracks = null
     }
     removeLayer(id: string) {
       this.layers = this.layers.filter((layer) => layer.id !== id)
@@ -121,6 +121,7 @@ vi.mock('mapbox-gl', () => {
     }
     setLanguage() {}
     resize() {}
+    triggerRepaint() {}
   }
   class FakeMarker {
     position: [number, number] = [0, 0]
@@ -148,6 +149,7 @@ let root: Root
 const NOW = '2026-12-23T04:25:00Z'
 let failing = false
 let tracksFailing = false
+let windFailing = false
 let requests: string[]
 let features: unknown[]
 
@@ -160,6 +162,11 @@ function respond(url: string) {
     const track = Array.from({ length: 1561 }, (_, minute) => [((minute * 3.5) % 360) - 180, 0])
     const start = new Date(Date.parse(`${date}T00:00:00Z`) - 105 * 60_000).toISOString()
     return Promise.resolve(new Response(JSON.stringify({ date, start, stepSeconds: 60, tracks: { N20: track, N21: track } })))
+  }
+  if (url.includes('/api/vento')) {
+    if (windFailing) return Promise.resolve(new Response('{}', { status: 503 }))
+    const time = `${decodeURIComponent(url.split('time=')[1])}:00:00Z`
+    return Promise.resolve(new Response(JSON.stringify({ time, step: 0.7, wind: btoa('\x05'.repeat(2 * 360 * 181)) })))
   }
   const body = url.includes('/api/config')
     ? { mapboxToken: 'pk.test' }
@@ -204,6 +211,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date(NOW))
   failing = false
+  windFailing = false
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', vi.fn((url: string) => respond(String(url))))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -823,4 +831,186 @@ test('waking up the next day never shows a satellite stopped in the wrong place'
   await settle()
   expect(maps[0].tracks).toBeNull()
   expect(text('.tracks-note')).toContain('Trajetórias indisponíveis no momento.')
+})
+
+const windHours = () =>
+  requests.filter((url) => url.includes('/api/vento')).map((url) => decodeURIComponent(url.split('time=')[1]))
+const windLayer = () => maps[0].layers.find(({ id }) => id === 'wind') as { field: { time: string } } | undefined
+const windText = () => text('.wind p')?.replace('\u00a0', ' ')
+
+test('wind starts off, sits below names and detections, and follows the hour with the same layer', async () => {
+  vi.setSystemTime(new Date('2026-12-23T17:58:30Z'))
+  features = [spot]
+  await openWithGlobe('/pt/')
+  expect(windHours()).toEqual([])
+  expect(windText()).toBe('')
+  await click('.wind .switch')
+  expect(windHours()).toEqual(['2026-12-23T17'])
+  expect(windText()).toBe('previsão para 17:00 UTC, a 10 m')
+  const ids = maps[0].layers.map(({ id }) => id)
+  expect(ids.indexOf('wind')).toBeLessThan(ids.indexOf('country-label'))
+  expect(ids.indexOf('wind')).toBeLessThan(ids.indexOf('hotspots-glow'))
+  expect(ids).toContain('wind-credit')
+
+  const layer = windLayer()
+  await act(async () => vi.advanceTimersByTimeAsync(2 * 60_000))
+  await settle()
+  expect(windHours()).toEqual(['2026-12-23T17', '2026-12-23T18'])
+  expect(windText()).toBe('previsão para 18:00 UTC, a 10 m')
+  // A mesma camada, com o vento novo: nada pisca.
+  expect(windLayer()).toBe(layer)
+  expect(layer!.field.time).toBe('2026-12-23T18:00:00Z')
+
+  await click('.languages a[lang="en"]')
+  expect(windText()).toBe('forecast for 18:00 UTC, at 10 m')
+  await click('.wind .switch')
+  expect(windLayer()).toBeUndefined()
+  expect(maps[0].layers.some(({ id }) => id === 'wind-credit')).toBe(false)
+  expect(windText()).toBe('')
+  expect(maps).toHaveLength(1)
+})
+
+test('wind follows the chosen day, always with the hour it is for', async () => {
+  features = [spot]
+  await openWithGlobe('/en/20122026')
+  await click('.wind .switch')
+  expect(windText()).toBe('estimate for 12:00 UTC, at 10 m')
+  await drag(27)
+  expect(windHours()).toEqual(['2026-12-20T12', '2026-12-21T12'])
+  expect(windLayer()!.field.time).toBe('2026-12-21T12:00:00Z')
+})
+
+test('at midnight the wind goes on into the new day', async () => {
+  vi.setSystemTime(new Date('2026-12-23T23:59:40Z'))
+  features = [spot]
+  await openWithGlobe('/pt/')
+  await click('.wind .switch')
+  const layer = windLayer()
+  await act(async () => vi.advanceTimersByTimeAsync(60_000))
+  await settle()
+  expect(windHours().at(-1)).toBe('2026-12-24T00')
+  expect(windLayer()).toBe(layer)
+  expect(windText()).toBe('previsão para 00:00 UTC, a 10 m')
+})
+
+test('a missing wind has a button to try again and spares the rest', async () => {
+  features = [spot]
+  windFailing = true
+  await openWithGlobe('/pt/20122026')
+  await click('.wind .switch')
+  expect(windText()).toBe('Vento indisponível. Tentar de novo')
+  expect(windLayer()).toBeUndefined()
+  expect(text('.sidebar .status-total')).toContain('detecções em')
+  expect(document.querySelector('.sidebar .notice')).toBeNull()
+  windFailing = false
+  await click('.wind .link-button')
+  expect(windText()).toBe('estimativa para 12:00 UTC, a 10 m')
+  expect(windLayer()).toBeDefined()
+})
+
+test('if the new hour fails, the old wind stays with its own hour, but not for long', async () => {
+  vi.setSystemTime(new Date('2026-12-23T17:59:40Z'))
+  features = [spot]
+  await openWithGlobe('/pt/')
+  await click('.wind .switch')
+  windFailing = true
+  await act(async () => vi.advanceTimersByTimeAsync(30 * 60_000))
+  await settle()
+  expect(windText()).toBe('previsão para 17:00 UTC, a 10 m')
+  await act(async () => vi.advanceTimersByTimeAsync(2 * 3_600_000))
+  await settle()
+  expect(windText()).toBe('Vento indisponível. Tentar de novo')
+  expect(windLayer()).toBeUndefined()
+  windFailing = false
+  await act(async () => vi.advanceTimersByTimeAsync(3_600_000))
+  await settle()
+  // A hora seguinte é pedida sozinha.
+  expect(windText()).toBe('previsão para 21:00 UTC, a 10 m')
+})
+
+test('coming back from a day without wind shows the wind that still holds, not an endless loading', async () => {
+  vi.setSystemTime(new Date('2026-12-23T17:59:00Z'))
+  features = [spot]
+  await openWithGlobe('/pt/')
+  await click('.wind .switch')
+  windFailing = true
+  await drag(26)
+  expect(windText()).toBe('Vento indisponível. Tentar de novo')
+  await act(async () => vi.advanceTimersByTimeAsync(2 * 60_000))
+  await drag(29)
+  expect(windText()).toBe('previsão para 17:00 UTC, a 10 m')
+  expect(windLayer()).toBeDefined()
+})
+
+test('noon seen as a forecast is asked again once the day has passed', async () => {
+  vi.setSystemTime(new Date('2026-12-23T12:30:00Z'))
+  features = [spot]
+  await openWithGlobe('/pt/')
+  await click('.wind .switch')
+  vi.setSystemTime(new Date('2026-12-24T09:00:00Z'))
+  await act(async () => vi.advanceTimersByTimeAsync(16_000))
+  await settle()
+  await drag(28)
+  expect(windHours().filter((hour) => hour === '2026-12-23T12')).toHaveLength(2)
+  expect(windText()).toBe('estimativa para 12:00 UTC, a 10 m')
+})
+
+test('with reduced motion the wind stays off and each try shows how to turn the option off', async () => {
+  let reduced = true
+  const listeners = new Set<() => void>()
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() {
+      return reduced && query.includes('reduced-motion')
+    },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }))
+  const setReduced = (value: boolean) =>
+    act(async () => {
+      reduced = value
+      listeners.forEach((listener) => listener())
+    })
+  features = [spot]
+  await openWithGlobe('/pt/')
+  const wind = document.querySelector<HTMLButtonElement>('.wind .switch')!
+  expect(document.querySelector('.motion-notice')).toBeNull()
+
+  wind.focus()
+  await click('.wind .switch')
+  expect(text('.motion-notice h2')).toBe('Movimento reduzido está ativo')
+  expect(document.querySelectorAll('.motion-notice li')).toHaveLength(3)
+  expect(wind.getAttribute('aria-checked')).toBe('false')
+  expect(windHours()).toEqual([])
+  expect(windLayer()).toBeUndefined()
+
+  // Fechado, só volta com outra tentativa; o foco retorna ao interruptor.
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+  expect(document.querySelector('.motion-notice')).toBeNull()
+  expect(document.activeElement).toBe(wind)
+  // Com uma detecção aberta, um Esc fecha só o aviso.
+  await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  await click('.wind .switch')
+  expect(document.querySelector('.motion-notice')).not.toBeNull()
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+  expect(document.querySelector('.motion-notice')).toBeNull()
+  expect(document.querySelector('.detail')).not.toBeNull()
+  await click('.wind .switch')
+
+  // Quem já foi para outro controle continua nele quando o aviso sai.
+  const day = document.querySelector<HTMLInputElement>('.timeline input')!
+  day.focus()
+
+  // A opção foi desligada no aparelho: o aviso sai e o vento liga normalmente.
+  await setReduced(false)
+  expect(document.querySelector('.motion-notice')).toBeNull()
+  expect(document.activeElement).toBe(day)
+  expect(windLayer()).toBeUndefined()
+  await click('.wind .switch')
+  expect(windLayer()).toBeDefined()
+
+  // Ligada com o vento na tela: o vento sai, sem aviso que ninguém pediu.
+  await setReduced(true)
+  expect(windLayer()).toBeUndefined()
+  expect(wind.getAttribute('aria-checked')).toBe('false')
+  expect(document.querySelector('.motion-notice')).toBeNull()
 })
