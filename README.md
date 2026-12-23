@@ -13,6 +13,7 @@ Fogo em Foco opens on a 3D globe. Each dot marks a heat detection recorded by a 
 - **The day bar** goes from today back to the previous 29 days: drag it and release to load that day.
 - **Click any dot** to open its details: FRP, satellite, confidence, day or night, detection time and approximate coordinates.
 - **Satellite tracks**, off by default, draw where NOAA-20 and NOAA-21 passed: the last orbit with the satellites moving for today, or every orbit of a past day. Positions are calculated from the orbits published by [CelesTrak](https://celestrak.org/) and are approximate.
+- **Wind**, off by default, shows the wind 10 m above the ground as moving streaks: the forecast for the current hour, or the estimate for 12:00 UTC of a past day. It comes from NOAA's [GFS model](https://registry.opendata.aws/noaa-gfs-bdp-pds/), whose latest run can be some hours old, with one point per degree (about 110 km), so it is not the exact wind at a detection. The movement is sped up to be visible.
 - **Data facts** in the panel rotate through quick facts computed from the detections on screen, such as the highest FRP or the share recorded at night. Click or tap the right or left half of the card for the next or previous one.
 - **English or Portuguese**, at `/en/` and `/pt/`. The root address opens today in English. A day has its own address, such as `/en/20122026` (DDMMYYYY); `/20122026` leads to the English one.
 
