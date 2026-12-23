@@ -164,12 +164,29 @@ def test_a_day_is_read_back_only_with_both_satellites() -> None:
         await store.conn.execute("DELETE FROM raw_detections WHERE source = 'VIIRS_NOAA21_NRT'")
         return both, await store.raw_day(DAY), await store.raw_day(DAY - timedelta(days=1))
 
-    assert with_store(scenario) == (GOOD.raw, None, None)
+    both, half, missing = with_store(scenario)
+    assert both is not None and both[0] == GOOD.raw
+    assert (half, missing) == (None, None)
+
+
+def test_a_day_is_final_only_if_both_satellites_were_collected_three_days_later() -> None:
+    async def scenario(store: PostgresStore):
+        await store.save_day(GOOD)
+        answers = []
+        for offset, only in ((2, "%"), (3, "VIIRS_NOAA20_NRT"), (3, "%")):
+            await store.conn.execute(
+                "UPDATE raw_detections SET fetched_at = %s WHERE source LIKE %s",
+                (datetime(DAY.year, DAY.month, DAY.day, 0, 30, tzinfo=timezone.utc) + timedelta(days=offset), only),
+            )
+            answers.append((await store.raw_day(DAY))[1])
+        return answers
+
+    assert with_store(scenario) == [False, False, True]
 
 
 def test_a_slow_read_gives_up_early_so_nasa_can_answer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(db, "DB_READ_TIMEOUT_SECONDS", 0.2)
-    monkeypatch.setattr(db, "RAW_DAY_SQL", "SELECT pg_sleep(5), %(day)s::date")
+    monkeypatch.setattr(db, "RAW_DAY_SQL", "SELECT pg_sleep(5), %(day)s::date, %(lookback)s::int")
 
     async def scenario(store: PostgresStore) -> bool:
         with pytest.raises(TimeoutError):

@@ -70,7 +70,11 @@ STORED_DAY_SQL = "SELECT by_satellite FROM daily_global WHERE day = %(day)s FOR 
 
 PURGE_RAW_SQL = "DELETE FROM raw_detections WHERE day < %(before)s"
 
-RAW_DAY_SQL = "SELECT source, csv_gz FROM raw_detections WHERE day = %(day)s"
+# "settled": gravado em D+3 ou depois, a mesma regra de SETTLED_DAYS_SQL.
+RAW_DAY_SQL = """
+SELECT source, csv_gz, (fetched_at AT TIME ZONE 'UTC')::date >= day + %(lookback)s::int AS settled
+FROM raw_detections WHERE day = %(day)s
+"""
 
 
 class DatabaseUnavailable(RuntimeError):
@@ -188,16 +192,20 @@ class PostgresStore:
 
         return await self._limited(delete())
 
-    async def raw_day(self, day: date) -> dict[str, bytes] | None:
-        """O CSV guardado de cada satélite, ou ``None`` se faltar algum: meio dia não serve."""
+    async def raw_day(self, day: date) -> tuple[dict[str, bytes], bool] | None:
+        """O CSV de cada satélite e se o dia já é definitivo; ``None`` se faltar algum: meio dia não serve."""
 
-        async def query() -> dict[str, bytes]:
+        async def query() -> list[dict]:
             # Binário: em texto, cada byte do CSV comprimido viajaria como dois.
-            cursor = await self.conn.execute(RAW_DAY_SQL, {"day": day}, binary=True)
-            return {row["source"]: bytes(row["csv_gz"]) for row in await cursor.fetchall()}
+            params = {"day": day, "lookback": CRON_LOOKBACK_DAYS}
+            cursor = await self.conn.execute(RAW_DAY_SQL, params, binary=True)
+            return await cursor.fetchall()
 
-        stored = await self._limited(query(), DB_READ_TIMEOUT_SECONDS, grace=0.5)
-        return stored if all(source in stored for source in FIRMS_SOURCES) else None
+        rows = {row["source"]: row for row in await self._limited(query(), DB_READ_TIMEOUT_SECONDS, grace=0.5)}
+        if not all(source in rows for source in FIRMS_SOURCES):
+            return None
+        raw = {source: bytes(row["csv_gz"]) for source, row in rows.items()}
+        return raw, all(row["settled"] for row in rows.values())
 
     async def apply_schema(self) -> None:
         async with self.conn.transaction():
