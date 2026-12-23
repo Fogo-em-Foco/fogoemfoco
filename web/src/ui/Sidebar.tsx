@@ -8,6 +8,7 @@ import { DataFact } from './DataFact'
 import { DataStatus } from './DataStatus'
 import { Legend } from './Legend'
 import { Timeline } from './Timeline'
+import { Tracks, type TracksProps } from './Tracks'
 
 // Na tela, só a sigla; o leitor de tela ouve o nome completo, escrito no próprio idioma.
 const LANGUAGES: { code: Language; tag: string; name: string }[] = [
@@ -65,6 +66,7 @@ type SidebarProps = {
   today: string
   data: DataState
   onRetry: () => void
+  tracks: TracksProps
   open: boolean
   onToggle: () => void
 }
@@ -72,7 +74,7 @@ type SidebarProps = {
 /** O painel completo e o cartão que fica no lugar dele quando fechado: nome, total e avisos.
     Os dois existem sempre, para a troca deslizar; o que não vale fica com visibility: hidden,
     fora do teclado e do leitor de tela. */
-export function Sidebar({ selection, today, data, onRetry, open, onToggle }: SidebarProps) {
+export function Sidebar({ selection, today, data, onRetry, tracks, open, onToggle }: SidebarProps) {
   const { t } = useLanguage()
   const openRef = useRef<HTMLButtonElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -141,6 +143,7 @@ export function Sidebar({ selection, today, data, onRetry, open, onToggle }: Sid
         <div className="sidebar-body">
           <Timeline selection={selection} today={today} />
           <Legend />
+          <Tracks {...tracks} />
           {selection.kind === 'day' && data.status === 'ready' && (
             <DataFact hotspots={data.hotspots} meta={data.meta} day={selection.day} isToday={selection.isToday} />
           )}

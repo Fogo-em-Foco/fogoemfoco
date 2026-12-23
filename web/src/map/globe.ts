@@ -4,6 +4,9 @@ import type { FeatureCollection, Point } from 'geojson'
 import { FRP_COLOR_EXPRESSION, FRP_RADIUS_EXPRESSION } from '../data/frp'
 import type { Hotspot } from '../data/types'
 import { STRINGS, type Language } from '../i18n/strings'
+import { stopTracks } from './tracks'
+
+export { showTracks } from './tracks'
 
 const INITIAL_CENTER: [number, number] = [-20, 5]
 // Numa tela estreita o globo abre menor, para caber inteiro.
@@ -174,6 +177,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
   coveredLeft.set(map, options.coveredLeft)
   map.setPadding({ left: options.coveredLeft })
   keepCoveredLeft(map)
+  map.on('remove', () => stopTracks(map))
 
   let styleLoaded = false
   map.on('error', (event) => {

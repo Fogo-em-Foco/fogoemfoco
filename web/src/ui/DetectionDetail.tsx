@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { Hotspot } from '../data/types'
 import { useLanguage } from '../i18n/language'
-
-const SATELLITE_NAMES = { N20: 'NOAA-20', N21: 'NOAA-21' }
+import { SATELLITE_NAMES } from './satellites'
 
 type DetectionDetailProps = { spot: Hotspot; onClose: () => void; onBack: () => void }
 

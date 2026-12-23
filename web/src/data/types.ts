@@ -1,10 +1,12 @@
 import type { Feature, FeatureCollection, Point } from 'geojson'
 
+export type Satellite = 'N20' | 'N21'
+
 // /api/focos (V3): GeoJSON mundial da NASA FIRMS. A fonte não numera as detecções.
 export type HotspotProperties = {
   frp: number // MW
   frpBand: number // 0..4, as faixas da legenda
-  satellite: 'N20' | 'N21'
+  satellite: Satellite
   dayNight: 'D' | 'N'
   confidence: 'l' | 'n' | 'h'
   acquiredAt: string // UTC
