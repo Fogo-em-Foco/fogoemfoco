@@ -1,5 +1,5 @@
 import type { Map as MapboxMap } from 'mapbox-gl'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { fetchMapboxToken } from '../data/api'
 import type { Hotspot } from '../data/types'
 import type { Language } from '../i18n/strings'
@@ -22,7 +22,7 @@ export function useGlobe(
   language: Language,
   coveredLeft: number,
   onSelect: (spot: Hotspot) => void,
-): GlobeStatus {
+): { status: GlobeStatus; showDefaultView: () => void } {
   const [status, setStatus] = useState<GlobeStatus>('loading')
   const mapRef = useRef<MapboxMap | null>(null)
   // O mapa lê os valores mais recentes ao terminar de carregar, mesmo que cheguem antes dele.
@@ -108,5 +108,9 @@ export function useGlobe(
     if (mapRef.current) moduleRef.current?.setCoveredLeft(mapRef.current, coveredLeft)
   }, [coveredLeft])
 
-  return status
+  const showDefaultView = useCallback(() => {
+    if (mapRef.current) moduleRef.current?.flyToDefaultView(mapRef.current)
+  }, [])
+
+  return { status, showDefaultView }
 }

@@ -31,7 +31,12 @@ function App() {
   const data = useHotspots(WINDOW_HOURS)
   const containerRef = useRef<HTMLDivElement>(null)
   // Só os pontos importam para o mapa: uma falha de atualização não os redesenha.
-  const globe = useGlobe(containerRef, data.status === 'ready' ? data.hotspots : null, language, open && !compact ? SIDEBAR_PX : 0, select)
+  const { status: globe, showDefaultView } = useGlobe(containerRef, data.status === 'ready' ? data.hotspots : null, language, open && !compact ? SIDEBAR_PX : 0, select)
+
+  const backToDefaultView = useCallback(() => {
+    setSelected(null)
+    showDefaultView()
+  }, [showDefaultView])
 
   const totals = compact ? t.totalsInPanel : t.totalsBeside
   const message = {
@@ -49,7 +54,7 @@ function App() {
         <p className="globe-message" role="status">
           {message}
         </p>
-        {selected && <DetectionDetail spot={selected} onClose={closeDetail} />}
+        {selected && <DetectionDetail spot={selected} onClose={closeDetail} onBack={backToDefaultView} />}
       </main>
     </div>
   )

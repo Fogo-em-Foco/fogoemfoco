@@ -4,7 +4,9 @@ import { useLanguage } from '../i18n/language'
 
 const SATELLITE_NAMES = { N20: 'NOAA-20', N21: 'NOAA-21' }
 
-export function DetectionDetail({ spot, onClose }: { spot: Hotspot; onClose: () => void }) {
+type DetectionDetailProps = { spot: Hotspot; onClose: () => void; onBack: () => void }
+
+export function DetectionDetail({ spot, onClose, onBack }: DetectionDetailProps) {
   const { t, format } = useLanguage()
   const { frp, satellite, confidence, dayNight, acquiredAt } = spot.properties
 
@@ -60,6 +62,9 @@ export function DetectionDetail({ spot, onClose }: { spot: Hotspot; onClose: () 
         ))}
       </dl>
       <p className="small">{t.detailNote}</p>
+      <button type="button" className="back-button" onClick={onBack}>
+        {t.detailBack}
+      </button>
     </section>
   )
 }

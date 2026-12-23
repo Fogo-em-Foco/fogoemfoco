@@ -33,14 +33,21 @@ const POINT_TILES_MAX_ZOOM = 7
 
 // Zoom de cidade: ao clicar numa detecção, o globo chega pelo menos até aqui.
 const SPOT_ZOOM = 9
-const FLIGHT_MS = 2200
 // Largura do cartão de detalhe com as margens, e o espaço mínimo para o ponto caber ao lado dele.
 const DETAIL_PX = 356
 const BESIDE_DETAIL_PX = 600
 
-// A mesma duração e curva da sidebar no CSS (--panel-motion).
-const PANEL_MS = 360
+// Quem pede menos movimento ao sistema vê transições curtas, e não saltos: o autor pediu que sempre haja alguma.
+// O painel usa a mesma duração e curva da sidebar no CSS (--panel-ms).
+const FLIGHT_MS = { full: 3200, reduced: 1200 }
+const PANEL_MS = { full: 520, reduced: 220 }
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t))
+
+/** ``essential``: sem ele, o Mapbox trocaria a animação por um salto com movimento reduzido. */
+function motion(ms: { full: number; reduced: number }) {
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  return { duration: reduced ? ms.reduced : ms.full, easing: easeInOut, essential: true }
+}
 
 const creditLink = (url: string, name: string) =>
   `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`
@@ -157,7 +164,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       'LogoControl.Title': STRINGS[options.language].mapLogo,
     },
     center: INITIAL_CENTER,
-    zoom: options.container.clientWidth < NARROW_PX ? INITIAL_ZOOM.narrow : INITIAL_ZOOM.wide,
+    zoom: initialZoom(options.container),
     minZoom: 0.4,
     maxZoom: MAX_ZOOM,
     pitchWithRotate: false,
@@ -259,7 +266,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
 const coveredLeft = new WeakMap<MapboxMap, number>()
 
 function slideToCoveredLeft(map: MapboxMap) {
-  map.easeTo({ padding: { left: coveredLeft.get(map) ?? 0 }, duration: PANEL_MS, easing: easeInOut })
+  map.easeTo({ padding: { left: coveredLeft.get(map) ?? 0 }, ...motion(PANEL_MS) })
 }
 
 /** Zoom, arraste ou voo cancelam o deslize no meio: quando o mapa para, ele é retomado. */
@@ -284,17 +291,29 @@ function flyToSpot(map: MapboxMap, spot: Hotspot) {
     clientWidth - left >= BESIDE_DETAIL_PX
       ? [-DETAIL_PX / 2, 0]
       : // Sem espaço ao lado: o cartão fica embaixo no celular e em cima na janela estreita.
-        [0, clientHeight * (left > 0 ? 0.25 : -0.2)]
-  const camera = {
+        [0, clientHeight * (left > 0 ? 0.3 : -0.25)]
+  map.flyTo({
     center: spot.geometry.coordinates as [number, number],
     zoom: Math.max(map.getZoom(), SPOT_ZOOM),
     padding: { left },
     offset,
-    duration: FLIGHT_MS,
-  }
-  // Com movimento reduzido os dois viram um salto, mas o de flyTo ignoraria o offset.
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) map.easeTo(camera)
-  else map.flyTo(camera)
+    ...motion(FLIGHT_MS),
+  })
+}
+
+const initialZoom = (container: HTMLElement) =>
+  container.clientWidth < NARROW_PX ? INITIAL_ZOOM.narrow : INITIAL_ZOOM.wide
+
+/** Voa de volta para o globo inteiro, como na abertura da página. */
+export function flyToDefaultView(map: MapboxMap) {
+  map.flyTo({
+    center: INITIAL_CENTER,
+    zoom: initialZoom(map.getContainer()),
+    bearing: 0,
+    pitch: 0,
+    padding: { left: coveredLeft.get(map) ?? 0 },
+    ...motion(FLIGHT_MS),
+  })
 }
 
 /** Desloca o centro do globo com a sidebar. O mapa não muda de tamanho: nada é redesenhado do zero. */

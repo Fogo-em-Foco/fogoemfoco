@@ -336,19 +336,48 @@ test('the globe ends up centered when a zoom or a flight interrupts the panel mo
   expect(maps[0].easeTo).toHaveBeenCalledTimes(slides)
 })
 
-test('with reduced motion the jump still keeps the detection clear of the details', async () => {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query.includes('reduced-motion'),
-    addEventListener() {},
-    removeEventListener() {},
-  }))
+test('with reduced motion the globe and the panel still move, only faster', async () => {
   features = [spot]
-  await open('/en/')
-  Object.defineProperty(document.querySelector('.globe'), 'clientWidth', { value: 1440 })
+  const durations = async (reduced: boolean) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: reduced && query.includes('reduced-motion'),
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    maps.length = 0
+    await open('/en/')
+    Object.defineProperty(document.querySelector('.globe'), 'clientWidth', { value: 1440 })
+    await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+    await click('.sidebar .icon-button')
+    const [flight, slide] = [maps[0].flyTo.mock.calls[0][0], maps[0].easeTo.mock.calls[0][0]]
+    // O cartão fica à direita: o ponto para à esquerda do centro.
+    expect(flight.offset[0]).toBeLessThan(0)
+    // Sem essential, o Mapbox trocaria a animação por um salto.
+    expect([flight.essential, slide.essential]).toEqual([true, true])
+    return [flight.duration, slide.duration]
+  }
+  const full = await durations(false)
+  await act(async () => root.unmount())
+  const reduced = await durations(true)
+  expect(reduced[0]).toBeGreaterThan(0)
+  expect(reduced[1]).toBeGreaterThan(0)
+  expect(reduced[0]).toBeLessThan(full[0])
+  expect(reduced[1]).toBeLessThan(full[1])
+})
+
+test('the details have a button that closes them and flies back to the whole globe', async () => {
+  features = [spot]
+  await open('/pt/')
   await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
-  expect(maps[0].flyTo).not.toHaveBeenCalled()
-  const camera = maps[0].easeTo.mock.calls[0][0]
-  expect(camera).toMatchObject({ center: [-56.1, -15.6], zoom: 9 })
-  // O cartão fica à direita: o ponto para à esquerda do centro.
-  expect(camera.offset[0]).toBeLessThan(0)
+  const back = () => document.querySelector<HTMLElement>('.detail .back-button')
+  expect(back()?.textContent).toBe('Voltar à visão padrão')
+  await click('.languages a[lang="en"]')
+  expect(back()?.textContent).toBe('Back to default view')
+  await click('.detail .back-button')
+  expect(document.querySelector('.detail')).toBeNull()
+  expect(maps[0].flyTo).toHaveBeenCalledTimes(2)
+  const { center, zoom } = maps[0].flyTo.mock.calls[1][0]
+  expect(center).toEqual([-20, 5])
+  expect(zoom).toBeLessThan(2)
+  expect(maps).toHaveLength(1)
 })

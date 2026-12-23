@@ -84,6 +84,7 @@ const en = {
   detailCoordinates: 'Coordinates',
   detailNote: 'Satellite detection, not a confirmed fire. The coordinates are a pixel estimate.',
   detailClose: 'Close details',
+  detailBack: 'Back to default view',
 
   openPanel: 'Open panel',
   closePanel: 'Close panel',
@@ -177,6 +178,7 @@ const pt: Strings = {
   detailCoordinates: 'Coordenada',
   detailNote: 'Detecção de satélite, não incêndio confirmado. A coordenada é uma estimativa do pixel.',
   detailClose: 'Fechar detalhes',
+  detailBack: 'Voltar à visão padrão',
 
   openPanel: 'Abrir painel',
   closePanel: 'Fechar painel',
