@@ -3,6 +3,7 @@ import type { Satellite } from '../data/types'
 import type { TracksState } from '../data/useTracks'
 import { useLanguage } from '../i18n/language'
 import { SATELLITE_NAMES } from './satellites'
+import { Switch } from './Switch'
 
 export type TracksProps = { isToday: boolean; on: boolean; onToggle: () => void; state: TracksState; onRetry: () => void }
 
@@ -21,14 +22,7 @@ export function Tracks({ isToday, on, onToggle, state, onRetry }: TracksProps) {
             </li>
           ))}
         </ul>
-        <button
-          type="button"
-          role="switch"
-          className="switch"
-          aria-checked={on}
-          aria-label={t.tracksTitle}
-          onClick={onToggle}
-        />
+        <Switch on={on} label={t.tracksTitle} onToggle={onToggle} />
       </div>
       <p className="small tracks-note" role="status">
         {state.status === 'loading' ? (

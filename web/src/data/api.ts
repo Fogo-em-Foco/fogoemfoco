@@ -1,5 +1,6 @@
 import type { TracksResponse } from './tracks'
 import type { HotspotsResponse } from './types'
+import { decodeWind, type WindField, type WindResponse } from './wind'
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 
@@ -18,6 +19,13 @@ export async function fetchTracks(date: string, signal?: AbortSignal): Promise<T
   const response = await fetch(`${API_BASE}/api/trajetorias?${new URLSearchParams({ date })}`, { signal })
   if (!response.ok) throw new Error(`trajetórias responderam ${response.status}`)
   return (await response.json()) as TracksResponse
+}
+
+/** Vento a 10 m numa hora UTC ("2026-12-23T17"). */
+export async function fetchWind(time: string, signal?: AbortSignal): Promise<WindField> {
+  const response = await fetch(`${API_BASE}/api/vento?${new URLSearchParams({ time })}`, { signal })
+  if (!response.ok) throw new Error(`vento respondeu ${response.status}`)
+  return decodeWind((await response.json()) as WindResponse)
 }
 
 /** Token público do Mapbox, ou ``null`` se o servidor não tem um. */

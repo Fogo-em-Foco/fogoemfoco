@@ -637,6 +637,31 @@ a {
   }
 }
 
+/* --- vento --- */
+
+.wind {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  /* A altura não varia entre os estados. */
+  min-height: 20px;
+}
+
+/* Celular estreito: "Vento indisponível. Tentar de novo" quebra em duas linhas. */
+@media (max-width: 359px) {
+  .wind {
+    min-height: 34px;
+  }
+}
+
+/* Nos celulares mais comuns, a nota da legenda cabe em uma linha. */
+@media (min-width: 375px) and (max-width: 409px) {
+  .legend > .small {
+    font-size: 11px;
+    letter-spacing: -0.012em;
+  }
+}
+
 /* O ícone do satélite no globo: um clique passa por ele e chega à detecção embaixo. */
 .satellite {
   width: 32px;
@@ -896,6 +921,16 @@ a {
   }
 }
 
+/* O aviso de atraso cabe em uma linha: em janela baixa ele empurrava o cartão para baixo do rodapé. */
+@media (min-width: 761px) and (min-height: 501px) {
+  .sidebar .notice-stale {
+    margin-top: 6px;
+    padding-block: 1px;
+    font-size: 12px;
+    letter-spacing: -0.005em;
+  }
+}
+
 /* Na largura do computador, os nomes cabem na linha do interruptor e não gastam altura. */
 @media (min-width: 761px) and (min-height: 501px) {
   .tracks-names {
@@ -911,8 +946,8 @@ a {
 
 @media (min-width: 761px) and (max-height: 899px) {
   .legend-items {
-    margin: 6px 0;
-    padding: 6px 0 5px;
+    margin: 5px 0;
+    padding: 5px 0 4px;
   }
 
   .legend-slot {
@@ -920,8 +955,8 @@ a {
   }
 
   .sidebar-body {
-    gap: 11px;
-    padding-bottom: 11px;
+    gap: 9px;
+    padding-bottom: 9px;
   }
 
   .sidebar .status {
@@ -972,13 +1007,13 @@ a {
   }
 
   .sidebar-body {
-    gap: 8px;
-    padding-bottom: 8px;
+    gap: 7px;
+    padding-bottom: 7px;
   }
 
   .sidebar-footer {
     gap: 6px;
-    padding: 8px 20px;
+    padding: 6px 20px 7px;
   }
 }
 
@@ -1002,8 +1037,8 @@ a {
   }
 
   .sidebar-body {
-    gap: 16px;
-    padding-bottom: 16px;
+    gap: 13px;
+    padding-bottom: 13px;
   }
 
   .timeline {
@@ -1011,8 +1046,8 @@ a {
   }
 
   .legend-items {
-    margin: 10px 0;
-    padding: 12px 0 10px;
+    margin: 8px 0;
+    padding: 11px 0 9px;
   }
 }
 

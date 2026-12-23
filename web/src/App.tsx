@@ -5,6 +5,7 @@ import { selectionFromPath } from './data/day'
 import { useHotspots } from './data/useHotspots'
 import { useToday } from './data/useToday'
 import { useTracks } from './data/useTracks'
+import { useWind } from './data/useWind'
 import { useLanguage } from './i18n/language'
 import { useGlobe } from './map/useGlobe'
 import { usePath } from './navigation'
@@ -36,9 +37,11 @@ function App() {
   const day = selection.kind === 'day' ? selection.day : null
   const { data, retry } = useHotspots(day, day === today)
 
-  // Desligada ao abrir; trocar de dia ou idioma mantém a escolha.
+  // Desligadas ao abrir; trocar de dia ou idioma mantém a escolha.
   const [tracksOn, setTracksOn] = useState(false)
   const tracks = useTracks(day, day === today, tracksOn)
+  const [windOn, setWindOn] = useState(false)
+  const wind = useWind(day, day === today, windOn)
 
   // Outro dia fecha o detalhe: a detecção não existe nos dados novos.
   const [detailDay, setDetailDay] = useState(day)
@@ -53,6 +56,7 @@ function App() {
     containerRef,
     day && data.status === 'ready' ? data.hotspots : null,
     tracks.state.view,
+    wind.state.view?.data ?? null,
     language,
     open && !compact ? SIDEBAR_PX : 0,
     select,
@@ -86,6 +90,7 @@ function App() {
           state: tracks.state,
           onRetry: tracks.retry,
         }}
+        wind={{ on: windOn, onToggle: () => setWindOn(!windOn), state: wind.state, onRetry: wind.retry }}
         open={open}
         onToggle={() => setChoice(!open)}
       />

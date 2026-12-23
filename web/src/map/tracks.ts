@@ -48,7 +48,7 @@ function placeSatellites(map: MapboxMap, markers: Live['markers'], tracks: Track
   }
 }
 
-function draw({ tracks, live }: TracksView, now: number): FeatureCollection<LineString> {
+function draw({ data: tracks, live }: TracksView, now: number): FeatureCollection<LineString> {
   const midnight = startOf(tracks.date)
   const [from, to] = live ? [now - ORBIT_MS, now] : [midnight, startOf(shiftDay(tracks.date, 1))]
   const features: Feature<LineString>[] = []
@@ -104,14 +104,14 @@ export function showTracks(map: MapboxMap, view: TracksView | null) {
 
   const state: Live = { timer: 0, markers: previous?.markers ?? new Map() }
   live.set(map, state)
-  placeSatellites(map, state.markers, view.tracks, start)
+  placeSatellites(map, state.markers, view.data, start)
   const next = () => {
     state.timer = window.setTimeout(
       () => {
         const now = Date.now()
         const current = map.getSource(SOURCE) as GeoJSONSource | undefined
         current?.setData(draw(view, now))
-        placeSatellites(map, state.markers, view.tracks, now)
+        placeSatellites(map, state.markers, view.data, now)
         next()
       },
       map.getZoom() < NEAR_ZOOM ? STEP_MS.far : STEP_MS.near,

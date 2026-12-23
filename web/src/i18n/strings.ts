@@ -37,13 +37,20 @@ const en = {
   totalsInPanel: 'The totals are still in the panel.',
 
   legendTitle: 'Fire radiative power (FRP, MW)',
-  legendNote: 'Energy released at the time of detection. It does not indicate size or severity.',
+  legendNote: 'Energy at the time of detection, not size or severity.',
 
   tracksTitle: 'Satellite tracks',
   tracksToday: 'Last orbit of each satellite. Calculated, approximate position.',
   tracksDay: 'Each satellite’s orbits that day. Calculated, approximate position.',
   tracksLoading: 'Loading tracks…',
   tracksUnavailable: 'Tracks unavailable right now.',
+
+  // Vento de um modelo: nunca "tempo real". O horário é o do arquivo, já formatado.
+  windTitle: 'Wind',
+  windToday: (time: string) => `forecast for ${time}, at 10\u00a0m`,
+  windDay: (time: string) => `estimate for ${time}, at 10\u00a0m`,
+  windLoading: 'Loading wind…',
+  windUnavailable: 'Wind unavailable.',
 
   dayTitle: 'Day',
   today: 'Today',
@@ -151,13 +158,19 @@ const pt: Strings = {
   totalsInPanel: 'Os totais continuam no painel.',
 
   legendTitle: 'Potência radiativa (FRP, MW)',
-  legendNote: 'Energia emitida no momento da detecção. Não indica tamanho nem gravidade.',
+  legendNote: 'Energia no momento da detecção, não tamanho nem gravidade.',
 
   tracksTitle: 'Trajetórias dos satélites',
   tracksToday: 'Última volta de cada satélite. Posição calculada, aproximada.',
   tracksDay: 'Voltas de cada satélite no dia. Posição calculada, aproximada.',
   tracksLoading: 'Carregando trajetórias…',
   tracksUnavailable: 'Trajetórias indisponíveis no momento.',
+
+  windTitle: 'Vento',
+  windToday: (time) => `previsão para ${time}, a 10\u00a0m`,
+  windDay: (time) => `estimativa para ${time}, a 10\u00a0m`,
+  windLoading: 'Carregando vento…',
+  windUnavailable: 'Vento indisponível.',
 
   dayTitle: 'Dia',
   today: 'Hoje',
