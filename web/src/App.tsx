@@ -79,6 +79,8 @@ function App() {
         data={data}
         onRetry={retry}
         tracks={{
+          // Data inválida não tem dia: vale a nota de hoje.
+          isToday: !day || day === today,
           on: tracksOn,
           onToggle: () => setTracksOn(!tracksOn),
           state: tracks.state,

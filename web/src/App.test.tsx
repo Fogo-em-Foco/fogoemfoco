@@ -20,8 +20,10 @@ type FakeMap = {
   easeTo: ReturnType<typeof vi.fn>
   setData: ReturnType<typeof vi.fn>
   flyTo: ReturnType<typeof vi.fn>
+  markers: FakeMarkerShape[]
   tracks: { data: TrackData; attribution: string; setData: ReturnType<typeof vi.fn> } | null
 }
+type FakeMarkerShape = { position: [number, number]; element: HTMLElement }
 type TrackData = { features: { properties: { live: boolean }; geometry: { type: string; coordinates: number[] } }[] }
 
 vi.mock('mapbox-gl', () => {
@@ -65,6 +67,7 @@ vi.mock('mapbox-gl', () => {
       for (const handler of this.handlers.get(type) ?? []) handler(event)
     }
     tracks: FakeMap['tracks'] = null
+    markers: FakeMap['markers'] = []
     getSource(id: string) {
       return id === 'tracks' ? this.tracks : { setData: this.setData }
     }
@@ -119,7 +122,25 @@ vi.mock('mapbox-gl', () => {
     setLanguage() {}
     resize() {}
   }
-  return { default: { Map: FakeMapbox } }
+  class FakeMarker {
+    position: [number, number] = [0, 0]
+    element: HTMLElement
+    constructor({ element }: { element: HTMLElement }) {
+      this.element = element
+    }
+    setLngLat(position: [number, number]) {
+      this.position = position
+      return this
+    }
+    addTo(map: FakeMap) {
+      map.markers.push(this)
+      return this
+    }
+    remove() {
+      for (const map of maps) map.markers = map.markers.filter((marker) => marker !== this)
+    }
+  }
+  return { default: { Map: FakeMapbox, Marker: FakeMarker } }
 })
 
 const REFRESH_MS = 10 * 60_000
@@ -665,40 +686,48 @@ async function openWithGlobe(path: string) {
 test('tracks start off, then the satellites move with the clock and one request', async () => {
   features = [spot]
   await openWithGlobe('/pt/')
-  const toggle = document.querySelector('.tracks-toggle')!
+  const toggle = document.querySelector('.tracks .switch')!
   expect(toggle.getAttribute('aria-checked')).toBe('false')
   expect(trackDays()).toEqual([])
   expect(maps[0].tracks).toBeNull()
 
-  await click('.tracks-toggle')
+  await click('.tracks .switch')
   expect(toggle.getAttribute('aria-checked')).toBe('true')
   expect(text('.tracks-names')).toBe('NOAA-20NOAA-21')
-  expect(text('.tracks-info')).toBe('Última volta de cada satélite. Posição calculada, aproximada.')
+  expect(text('.tracks-note')).toBe('Última volta de cada satélite. Posição calculada, aproximada.')
   expect(maps[0].tracks!.attribution).toContain('CelesTrak')
-  expect(kinds(maps[0].tracks!.data)).toEqual(new Set(['LineString', 'Point']))
+  expect(kinds(maps[0].tracks!.data)).toEqual(new Set(['LineString']))
+  expect(maps[0].markers.map(({ element }) => element.innerHTML.match(/fill="(#\w+)"/)?.[1])).toEqual(['#8fe3ff', '#c9b2ff'])
   // Linha atrás das detecções.
   const ids = maps[0].layers.map(({ id }) => id)
   expect(ids.indexOf('tracks-line')).toBeLessThan(ids.indexOf('hotspots-glow'))
 
   const { setData } = maps[0].tracks!
-  const satellite = () =>
-    (setData.mock.lastCall![0] as TrackData).features.find(({ geometry }) => geometry.type === 'Point')!.geometry.coordinates
+  const satellite = () => maps[0].markers[0].position
   await act(async () => vi.advanceTimersByTimeAsync(1000))
   const before = satellite()
   await act(async () => vi.advanceTimersByTimeAsync(60 * 60_000))
   expect(satellite()).not.toEqual(before)
+  expect(maps[0].markers).toHaveLength(2)
+  expect(maps[0].markers.every(({ element }) => element.getAttribute('aria-hidden') === 'true')).toBe(true)
+  // A linha termina no satélite.
+  const line = (setData.mock.lastCall![0] as TrackData).features[3].geometry.coordinates.at(-1) as unknown as number[]
+  expect(Math.cos(((line[0] - satellite()[0]) * Math.PI) / 180)).toBeCloseTo(1, 6)
   expect(trackDays()).toEqual(['2026-12-23'])
 
   await click('.languages a[lang="en"]')
-  expect(text('.tracks-info')).toContain('Last orbit of each satellite.')
-  await click('.tracks-toggle')
+  expect(text('.tracks-note')).toContain('Last orbit of each satellite.')
+  await click('.tracks .switch')
   expect(maps[0].tracks).toBeNull()
-  expect(text('.tracks-info')).toBe('')
+  expect(maps[0].markers).toHaveLength(0)
+  // Nomes e nota não dependem do interruptor.
+  expect(text('.tracks-names')).toBe('NOAA-20NOAA-21')
+  expect(text('.tracks-note')).toContain('Last orbit of each satellite.')
   const updates = setData.mock.calls.length
   await act(async () => vi.advanceTimersByTimeAsync(5000))
   expect(setData.mock.calls.length).toBe(updates)
   // Ligar de novo usa a resposta que já veio.
-  await click('.tracks-toggle')
+  await click('.tracks .switch')
   expect(trackDays()).toEqual(['2026-12-23'])
   expect(maps).toHaveLength(1)
 })
@@ -707,24 +736,25 @@ test('at midnight the satellites keep moving while the new day arrives', async (
   vi.setSystemTime(new Date('2026-12-23T23:59:40Z'))
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.tracks-toggle')
+  await click('.tracks .switch')
   const source = maps[0].tracks
   await act(async () => vi.advanceTimersByTimeAsync(40_000))
   await settle()
   expect(trackDays()).toEqual(['2026-12-23', '2026-12-24'])
   // A mesma camada, nunca retirada: nada pisca.
   expect(maps[0].tracks).toBe(source)
-  expect(text('.tracks-info')).toContain('Última volta')
+  expect(text('.tracks-note')).toContain('Última volta')
 })
 
 test('a past day shows its whole paths, still and without satellites', async () => {
   features = [spot]
   await openWithGlobe('/pt/20122026')
-  await click('.tracks-toggle')
-  expect(text('.tracks-info')).toContain('Voltas de cada satélite no dia.')
+  await click('.tracks .switch')
+  expect(text('.tracks-note')).toContain('Voltas de cada satélite no dia.')
   expect(kinds(maps[0].tracks!.data)).toEqual(new Set(['LineString']))
   await act(async () => vi.advanceTimersByTimeAsync(5000))
   expect(maps[0].tracks!.setData).not.toHaveBeenCalled()
+  expect(maps[0].markers).toHaveLength(0)
   // A escolha vale para o próximo dia.
   await drag(27)
   expect(trackDays()).toEqual(['2026-12-20', '2026-12-21'])
@@ -735,14 +765,14 @@ test('a track failure has a button to try again and spares the rest', async () =
   features = [spot]
   tracksFailing = true
   await openWithGlobe('/pt/')
-  await click('.tracks-toggle')
-  expect(text('.tracks-info')).toBe('Trajetórias indisponíveis no momento. Tentar de novo')
+  await click('.tracks .switch')
+  expect(text('.tracks-note')).toBe('Trajetórias indisponíveis no momento. Tentar de novo')
   expect(text('.sidebar .status-total')).toContain('detecções hoje')
   expect(document.querySelector('.sidebar .notice')).toBeNull()
   expect(maps[0].tracks).toBeNull()
   tracksFailing = false
-  await click('.tracks-info button')
-  expect(text('.tracks-info')).toContain('Última volta')
+  await click('.tracks-note button')
+  expect(text('.tracks-note')).toContain('Última volta')
   expect(maps[0].tracks).not.toBeNull()
 })
 
@@ -750,13 +780,13 @@ test('a failure at midnight keeps the satellites and tries again by itself', asy
   vi.setSystemTime(new Date('2026-12-23T23:59:40Z'))
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.tracks-toggle')
+  await click('.tracks .switch')
   const source = maps[0].tracks
   tracksFailing = true
   await act(async () => vi.advanceTimersByTimeAsync(3 * 60_000))
   await settle()
   expect(maps[0].tracks).toBe(source)
-  expect(text('.tracks-info')).toContain('Última volta')
+  expect(text('.tracks-note')).toContain('Última volta')
   tracksFailing = false
   await act(async () => vi.advanceTimersByTimeAsync(61_000))
   await settle()
@@ -765,18 +795,18 @@ test('a failure at midnight keeps the satellites and tries again by itself', asy
   expect(maps[0].tracks).toBe(source)
   await act(async () => vi.advanceTimersByTimeAsync(60 * 60_000))
   expect(trackDays()).toHaveLength(asked)
-  expect(text('.tracks-info')).toContain('Última volta')
+  expect(text('.tracks-note')).toContain('Última volta')
 })
 
 test('if failures outlast the old answer, the message appears and requests stop', async () => {
   vi.setSystemTime(new Date('2026-12-23T23:59:40Z'))
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.tracks-toggle')
+  await click('.tracks .switch')
   tracksFailing = true
   await act(async () => vi.advanceTimersByTimeAsync(20 * 60_000))
   await settle()
-  expect(text('.tracks-info')).toBe('Trajetórias indisponíveis no momento. Tentar de novo')
+  expect(text('.tracks-note')).toBe('Trajetórias indisponíveis no momento. Tentar de novo')
   expect(maps[0].tracks).toBeNull()
   const asked = trackDays().length
   await act(async () => vi.advanceTimersByTimeAsync(30 * 60_000))
@@ -786,11 +816,11 @@ test('if failures outlast the old answer, the message appears and requests stop'
 test('waking up the next day never shows a satellite stopped in the wrong place', async () => {
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.tracks-toggle')
+  await click('.tracks .switch')
   tracksFailing = true
   vi.setSystemTime(new Date('2026-12-24T09:00:00Z'))
   await act(async () => vi.advanceTimersByTimeAsync(16_000))
   await settle()
   expect(maps[0].tracks).toBeNull()
-  expect(text('.tracks-info')).toContain('Trajetórias indisponíveis no momento.')
+  expect(text('.tracks-note')).toContain('Trajetórias indisponíveis no momento.')
 })

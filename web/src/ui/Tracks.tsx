@@ -4,45 +4,48 @@ import type { TracksState } from '../data/useTracks'
 import { useLanguage } from '../i18n/language'
 import { SATELLITE_NAMES } from './satellites'
 
-export type TracksProps = { on: boolean; onToggle: () => void; state: TracksState; onRetry: () => void }
+export type TracksProps = { isToday: boolean; on: boolean; onToggle: () => void; state: TracksState; onRetry: () => void }
 
-export function Tracks({ on, onToggle, state, onRetry }: TracksProps) {
+/** Só o interruptor muda: nomes e nota ficam sempre à vista, e a altura do bloco não varia. */
+export function Tracks({ isToday, on, onToggle, state, onRetry }: TracksProps) {
   const { t } = useLanguage()
   return (
     <section className="tracks">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={t.tracksTitle}
-        className="tracks-toggle"
-        onClick={onToggle}
-      >
-        <span className="block-title">{t.tracksTitle}</span>
-        {state.status === 'ready' && (
-          <span className="tracks-names">
-            {(Object.keys(TRACK_COLORS) as Satellite[]).map((satellite) => (
-              <span key={satellite}>
-                <i style={{ background: TRACK_COLORS[satellite] }} />
-                {SATELLITE_NAMES[satellite]}
-              </span>
-            ))}
-          </span>
-        )}
-        <span className="switch" aria-hidden="true" />
-      </button>
-      <div className="tracks-info" role="status">
-        {state.status === 'loading' && <p className="small">{t.tracksLoading}</p>}
-        {state.status === 'error' && (
-          <p className="small">
+      <div className="tracks-row">
+        <h2 className="block-title">{t.tracksTitle}</h2>
+        <ul className="tracks-names">
+          {(Object.keys(TRACK_COLORS) as Satellite[]).map((satellite) => (
+            <li key={satellite}>
+              <span style={{ background: TRACK_COLORS[satellite] }} aria-hidden="true" />
+              {SATELLITE_NAMES[satellite]}
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          role="switch"
+          className="switch"
+          aria-checked={on}
+          aria-label={t.tracksTitle}
+          onClick={onToggle}
+        />
+      </div>
+      <p className="small tracks-note" role="status">
+        {state.status === 'loading' ? (
+          t.tracksLoading
+        ) : state.status === 'error' ? (
+          <>
             {t.tracksUnavailable}{' '}
             <button type="button" className="link-button" onClick={onRetry}>
               {t.retry}
             </button>
-          </p>
+          </>
+        ) : isToday ? (
+          t.tracksToday
+        ) : (
+          t.tracksDay
         )}
-        {state.status === 'ready' && <p className="small">{state.view.live ? t.tracksToday : t.tracksDay}</p>}
-      </div>
+      </p>
     </section>
   )
 }
