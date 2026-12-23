@@ -13,14 +13,16 @@ import os
 import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
+from os import PathLike
 from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Header, HTTPException, Query
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from .cache import TtlCache
 from .config import (
@@ -224,5 +226,24 @@ async def root() -> RedirectResponse | dict:
     return {"app": "Fogo-em-Foco API", "docs": "/docs", "build": "web/dist ausente"}
 
 
+class SiteFiles(StaticFiles):
+    """Páginas HTML sempre vão inteiras; o resto segue o padrão do Starlette.
+
+    O ETag do Starlette vem só da data e do tamanho do arquivo. Na Vercel a data é a mesma em todo
+    deploy, e o HTML de duas versões costuma ter o mesmo tamanho: o navegador recebia 304 e ficava
+    com a página antiga, que aponta para arquivos que não existem mais.
+    """
+
+    def file_response(
+        self, full_path: PathLike, stat_result: os.stat_result, scope: Scope, status_code: int = 200
+    ) -> Response:
+        if not str(full_path).endswith(".html"):
+            return super().file_response(full_path, stat_result, scope, status_code)
+        # Resposta simples, sem ETag nem Last-Modified: nenhum cache no caminho pode comparar por eles.
+        return HTMLResponse(
+            Path(full_path).read_bytes(), status_code=status_code, headers={"Cache-Control": "no-cache"}
+        )
+
+
 if WEB_DIST.is_dir():
-    app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
+    app.mount("/", SiteFiles(directory=WEB_DIST, html=True), name="web")

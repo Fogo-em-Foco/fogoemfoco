@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
+from fastapi.responses import FileResponse
 from fastapi.testclient import TestClient
+from starlette.applications import Starlette
+from starlette.routing import Mount
 
 from app import main as main_module
 from app.firms import Detection, FirmsError, parse_csv
@@ -153,3 +157,27 @@ def test_root_opens_in_english_whatever_the_browser_asks(
         response = client.get("/", headers={"Accept-Language": "pt-BR"}, follow_redirects=False)
     assert response.status_code == 307
     assert response.headers["location"] == "/en/"
+
+
+def test_a_new_page_replaces_the_cached_one_even_with_the_same_size_and_date(tmp_path: Path) -> None:
+    # Como em dois deploys na Vercel: mesma data, mesmo tamanho, conteúdo diferente.
+    app = Starlette(routes=[Mount("/", main_module.SiteFiles(directory=tmp_path, html=True))])
+    page = tmp_path / "pt" / "index.html"
+    page.parent.mkdir()
+
+    def publish(text: str) -> None:
+        page.write_text(text)
+        os.utime(page, (1_540_000_000, 1_540_000_000))
+
+    client = TestClient(app)
+    publish("main-AAAA.js")
+    first = client.get("/pt/")
+    assert first.headers["cache-control"] == "no-cache"
+    assert first.headers["content-type"] == "text/html; charset=utf-8"
+    assert not {"etag", "last-modified"} & set(first.headers)
+
+    # Quem guardou a página antes desta correção ainda manda os validadores antigos.
+    old = FileResponse(page, stat_result=page.stat()).headers
+    publish("main-BBBB.js")
+    second = client.get("/pt/", headers={"If-None-Match": old["etag"], "If-Modified-Since": old["last-modified"]})
+    assert (second.status_code, second.text) == (200, "main-BBBB.js")
