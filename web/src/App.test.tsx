@@ -609,3 +609,56 @@ test('switching language or going to another day during the key pause keeps bar 
   expect(text('.timeline-day')).toBe('Hoje')
   expect(days()).toEqual(['2026-12-23', '2026-12-24'])
 })
+
+test('resting the mouse on a half turns the card once; crossing it or touching does not', async () => {
+  features = [spot]
+  await open('/pt/', false)
+  const [previous, next] = document.querySelectorAll<HTMLButtonElement>('.fact-half')
+  // O React monta onPointerEnter e onPointerLeave a partir de pointerover e pointerout.
+  const move = (type: string, half: Element, pointerType = 'mouse') =>
+    act(async () => {
+      const event = new MouseEvent(type, { bubbles: true, relatedTarget: document.body })
+      Object.defineProperty(event, 'pointerType', { value: pointerType })
+      half.dispatchEvent(event)
+    })
+  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms))
+  const position = () => text('.facts-position')
+
+  await move('pointerover', next)
+  await wait(100)
+  await move('pointerout', next)
+  await wait(400)
+  expect(position()).toBe('1 de 9')
+
+  await wait(8000)
+  await move('pointerover', next)
+  await wait(260)
+  expect(position()).toBe('2 de 9')
+  expect(document.querySelectorAll('.facts-timer .spent')).toHaveLength(0)
+  expect(text('.facts [aria-live]')).toBe('')
+  // O clique do mesmo gesto não conta de novo; um clique depois, sim.
+  const mouseClick = () => act(async () => void next.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })))
+  await mouseClick()
+  expect(position()).toBe('2 de 9')
+  // Enter e Espaço chegam como clique com detail 0 e sempre valem.
+  await act(async () => next.click())
+  expect(position()).toBe('3 de 9')
+  await act(async () => previous.click())
+  await wait(600)
+  await mouseClick()
+  expect(position()).toBe('3 de 9')
+  await wait(3000)
+  expect(position()).toBe('3 de 9')
+  await move('pointerout', next)
+
+  await move('pointerover', previous)
+  await wait(260)
+  expect(position()).toBe('2 de 9')
+  await move('pointerout', previous)
+
+  await move('pointerover', next, 'touch')
+  await wait(400)
+  expect(position()).toBe('2 de 9')
+  await act(async () => next.click())
+  expect(position()).toBe('3 de 9')
+})
