@@ -5,7 +5,7 @@
   --card: rgba(255, 255, 255, 0.92);
   --line: #e5e2db;
   --focus: #1f5fbf;
-  --sidebar: 344px;
+  --sidebar: 376px;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.4;
@@ -199,6 +199,12 @@ a {
   white-space: nowrap;
 }
 
+/* Numa linha só: em celular estreito a letra diminui um pouco em vez de quebrar. */
+.description {
+  white-space: nowrap;
+  font-size: min(11.5px, calc((100vw - 60px) * 0.036));
+}
+
 .status {
   margin-top: 16px;
 }
@@ -216,6 +222,7 @@ a {
 }
 
 .status-last {
+  font-variant-numeric: tabular-nums;
   margin-top: 2px;
   color: var(--ink-soft);
 }
@@ -258,8 +265,37 @@ summary.block-title {
   color: var(--ink-soft);
 }
 
+/* Fundo neutro: tons quentes na tela pertencem às faixas de FRP. */
+.facts {
+  padding: 14px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.facts-stack {
+  display: grid;
+  margin-top: 8px;
+}
+
 .fact {
-  margin-top: 4px;
+  grid-area: 1 / 1;
+}
+
+.fact-hidden {
+  visibility: hidden;
+}
+
+.fact-lead {
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+
+.fact-lead strong {
+  display: block;
+  font-size: 24px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
 .legend-items {
@@ -294,8 +330,9 @@ summary.block-title {
 }
 
 .languages a {
-  flex: 1;
-  padding: 7px;
+  min-width: 36px;
+  padding: 5px 8px;
+  font-size: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   text-align: center;
@@ -310,10 +347,11 @@ summary.block-title {
 
 .social {
   display: flex;
-  gap: 20px;
+  align-items: center;
+  gap: 18px;
 }
 
-.social a {
+.social > a {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -321,7 +359,7 @@ summary.block-title {
   text-decoration: none;
 }
 
-.social a:hover {
+.social > a:hover {
   text-decoration: underline;
 }
 
@@ -378,7 +416,7 @@ summary.block-title {
 
   .sidebar {
     inset: 12px auto auto 12px;
-    width: min(340px, calc(100% - 24px));
+    width: min(376px, calc(100% - 24px));
     max-height: calc(100% - 60px);
     border: 1px solid var(--line);
     border-radius: 12px;
@@ -391,6 +429,10 @@ summary.block-title {
   .sidebar-body,
   .sidebar-footer {
     padding: 14px 16px;
+  }
+
+  .sidebar-closed {
+    width: min(340px, calc(100% - 24px));
   }
 
   .sidebar-closed .sidebar-top {
@@ -422,9 +464,9 @@ summary.block-title {
   }
 }
 
-/* Janela baixa: o painel inteiro rola, porque sobraria pouca altura para a curiosidade e a
-   legenda. Vale até 680px, separado de COMPACT_QUERY. */
-@media (max-height: 680px) {
+/* Celular ou janela baixa: o painel inteiro rola, porque com um aviso na tela sobraria pouca
+   altura para a legenda e a curiosidade. Vale até 760px, separado de COMPACT_QUERY. */
+@media (max-width: 760px), (max-height: 760px) {
   .sidebar {
     display: block;
     overflow-y: auto;

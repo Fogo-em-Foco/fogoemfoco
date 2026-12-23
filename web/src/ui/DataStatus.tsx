@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { isStale, STALE_AFTER_HOURS } from '../data/freshness'
 import type { DataState } from '../data/useHotspots'
+import { formatAge } from '../i18n/format'
 import { useLanguage } from '../i18n/language'
+import { CLOCKS } from './clock'
 
 // Relógio de um minuto: o aviso de atraso aparece mesmo sem nova resposta da API.
 const NOW_TICK_MS = 60_000
@@ -28,7 +30,15 @@ export function DataStatus({ data, hours }: { data: DataState; hours: number }) 
             <strong>{format.integer(data.hotspots.length)}</strong> {t.totalSuffix(hours)}
           </p>
         ))}
-      {last && <p className="status-last">{t.latestDetection(format.dateTime(last))}</p>}
+      {last && (
+        <p className="status-last">
+          {t.lastUpdated(formatAge(now - last.getTime()) ?? t.underOneMinute)}
+          <br />
+          <time dateTime={last.toISOString()}>
+            {CLOCKS.map((zone) => `${zone.format.format(last)} ${zone.label}`).join(' · ')}
+          </time>
+        </p>
+      )}
 
       {/* Sempre montado: aria-live só anuncia mudanças num nó que já existe. Um aviso por
           vez, com a falha na frente do atraso. */}

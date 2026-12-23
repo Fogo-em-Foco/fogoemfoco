@@ -7,7 +7,7 @@ import { DataFact } from './DataFact'
 import { DataStatus } from './DataStatus'
 import { Legend } from './Legend'
 
-// Cada idioma escrito nele mesmo, igual nas duas versões da tela.
+// Na tela, só a sigla; o leitor de tela ouve o nome completo, escrito no próprio idioma.
 const LANGUAGES: { code: Language; tag: string; name: string }[] = [
   { code: 'pt', tag: 'pt-BR', name: 'Português' },
   { code: 'en', tag: 'en', name: 'English' },
@@ -35,11 +35,12 @@ function LanguageSwitch() {
           key={code}
           href={pathFor(code, window.location.pathname)}
           lang={tag}
+          aria-label={name}
           hrefLang={tag}
           aria-current={code === language ? 'true' : undefined}
           onClick={(event) => choose(event, code)}
         >
-          {name}
+          {code.toUpperCase()}
         </a>
       ))}
     </nav>
@@ -79,7 +80,7 @@ export function Sidebar({ data, hours, open, onToggle }: SidebarProps) {
           </button>
         </header>
         {open && (
-          <p className="small">
+          <p className="small description">
             {t.description} ·{' '}
             <a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">
               NASA FIRMS
@@ -91,13 +92,13 @@ export function Sidebar({ data, hours, open, onToggle }: SidebarProps) {
 
       <div id="sidebar-content" className="sidebar-content" hidden={!open}>
         <div className="sidebar-body">
-          {data.status === 'ready' && <DataFact hotspots={data.hotspots} />}
           <Legend />
+          {data.status === 'ready' && <DataFact hotspots={data.hotspots} hours={hours} />}
         </div>
         <footer className="sidebar-footer">
           <Clocks />
-          <LanguageSwitch />
           <div className="social">
+            <LanguageSwitch />
             <SocialLink
               href="https://github.com/Fogo-em-Foco/fogoemfoco"
               label={t.projectGithub}

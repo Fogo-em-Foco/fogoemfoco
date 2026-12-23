@@ -5,18 +5,33 @@ function build(numbers: string, dates: string, monthStyle: '2-digit' | 'short', 
   const integer = new Intl.NumberFormat(numbers)
   const power = new Intl.NumberFormat(numbers, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const degrees = new Intl.NumberFormat(numbers, { minimumFractionDigits: 4, maximumFractionDigits: 4 })
-  const percent = new Intl.NumberFormat(numbers, { style: 'percent', maximumFractionDigits: 0 })
+  const percent = new Intl.NumberFormat(numbers, { style: 'percent', maximumFractionDigits: 1 })
   const day = new Intl.DateTimeFormat(dates, { timeZone: 'UTC', day: '2-digit', month: monthStyle })
   const time = new Intl.DateTimeFormat(dates, { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
   return {
     integer: (value: number) => integer.format(value),
-    power: (value: number) => `${power.format(value)} MW`,
+    power: (value: number) => `${power.format(value)}\u00a0MW`,
     percent: (share: number) => percent.format(share),
     dateTime: (date: Date) => `${day.format(date)}, ${time.format(date)} UTC`,
     coordinates: ([lon, lat]: number[]) =>
       `${degrees.format(Math.abs(lat))}° ${lat >= 0 ? 'N' : 'S'}, ${degrees.format(Math.abs(lon))}° ${lon >= 0 ? east : west}`,
   }
+}
+
+/** "12 min", "1 h 5 min" ou "2 d 3 h"; ``null`` abaixo de um minuto. Unidades iguais nos dois idiomas. */
+export function formatAge(milliseconds: number): string | null {
+  const minutes = Math.floor(milliseconds / 60_000)
+  if (minutes < 1) return null
+  const parts = [
+    [Math.floor(minutes / 1440), 'd'],
+    [Math.floor(minutes / 60) % 24, 'h'],
+    [minutes % 60, 'min'],
+  ].filter(([amount]) => amount !== 0)
+  return parts
+    .slice(0, 2)
+    .map(([amount, unit]) => `${amount} ${unit}`)
+    .join(' ')
 }
 
 export type Format = ReturnType<typeof build>

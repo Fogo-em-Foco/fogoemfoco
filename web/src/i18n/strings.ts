@@ -6,7 +6,9 @@ const en = {
 
   loading: 'Loading detections…',
   totalSuffix: (hours: number) => `detections in the last ${hours} hours`,
-  latestDetection: (when: string) => `Latest detection: ${when}`,
+  // A idade da detecção mais recente, não a hora em que a página carregou.
+  lastUpdated: (age: string) => `Last updated ${age} ago`,
+  underOneMinute: 'less than 1 minute',
   empty: (hours: number) => `No detections in the last ${hours} hours`,
   staleTitle: 'Delayed data:',
   stale: (hours: number) => `no new detections for more than ${hours} hours.`,
@@ -33,9 +35,42 @@ const en = {
 
   factTitle: 'Data fact',
   factNote: 'changes every 10 seconds',
-  factMaxPower: (power: string) => `Highest radiative power: ${power}`,
-  factSatellites: (n20: string, n21: string) => `NOAA-20: ${n20} detections · NOAA-21: ${n21}`,
-  factNight: (percent: string) => `${percent} of detections were made at night`,
+  factMaxPower: (hours: number) => ({
+    text: `is the highest power in the last ${hours} hours`,
+    note: 'Power is the energy released every second. The value is for the moment the satellite passed over.',
+  }),
+  factWeakest: (limit: number) => ({
+    text: 'of detections are in the weakest band',
+    note: `These are the yellow dots in the legend, below ${limit}\u00a0MW.`,
+  }),
+  factNight: {
+    text: 'of detections were made at night',
+    note: 'The satellite detects heat, so it does not need sunlight.',
+  },
+  factMedian: {
+    text: 'is the middle power value',
+    note: 'Half of the detections are at or below this value, and the other half are at or above it.',
+  },
+  factStrongest: (limit: number) => ({
+    text: 'detections are in the strongest band',
+    note: `These are the dark red dots in the legend, from ${limit}\u00a0MW up.`,
+  }),
+  factPerMinute: (hours: number) => ({
+    text: 'detections per minute, on average',
+    note: `This is the total divided by ${hours} hours. In practice they arrive in groups, as the satellites pass over.`,
+  }),
+  factSatellites: (n21: string) => ({
+    text: 'detections came from the NOAA-20 satellite',
+    note: `NOAA-21 made ${n21}. Both can record the same heat, so the same hot spot may count more than once.`,
+  }),
+  factConfidence: {
+    text: 'of detections have high confidence',
+    note: 'Confidence describes the quality of the satellite reading. It does not confirm a fire.',
+  },
+  factSouth: {
+    text: 'of detections are south of the Equator',
+    note: 'The Equator is the line that divides the Earth into north and south. The rest are to the north.',
+  },
 
   detailTitle: 'Selected detection',
   detailPower: 'Fire radiative power (FRP)',
@@ -64,7 +99,8 @@ const pt: Strings = {
 
   loading: 'Carregando detecções…',
   totalSuffix: (hours) => `detecções nas últimas ${hours} horas`,
-  latestDetection: (when) => `Última detecção: ${when}`,
+  lastUpdated: (age) => `Atualizado pela última vez há ${age}`,
+  underOneMinute: 'menos de 1 minuto',
   empty: (hours) => `Nenhuma detecção nas últimas ${hours} horas`,
   staleTitle: 'Dados atrasados:',
   stale: (hours) => `sem detecções novas há mais de ${hours} horas.`,
@@ -91,9 +127,42 @@ const pt: Strings = {
 
   factTitle: 'Curiosidade dos dados',
   factNote: 'muda a cada 10 segundos',
-  factMaxPower: (power) => `Maior potência radiativa: ${power}`,
-  factSatellites: (n20, n21) => `NOAA-20: ${n20} detecções · NOAA-21: ${n21}`,
-  factNight: (percent) => `${percent} das detecções foram feitas à noite`,
+  factMaxPower: (hours) => ({
+    text: `é a maior potência das últimas ${hours} horas`,
+    note: 'Potência é a energia emitida a cada segundo. O valor vale para o momento em que o satélite passou.',
+  }),
+  factWeakest: (limit) => ({
+    text: 'das detecções estão na faixa mais fraca',
+    note: `São os pontos amarelos da legenda, com menos de ${limit}\u00a0MW.`,
+  }),
+  factNight: {
+    text: 'das detecções foram feitas à noite',
+    note: 'O satélite percebe o calor, então não precisa da luz do sol.',
+  },
+  factMedian: {
+    text: 'é o valor do meio entre as potências',
+    note: 'Metade das detecções tem esse valor ou menos, e a outra metade tem esse valor ou mais.',
+  },
+  factStrongest: (limit) => ({
+    text: 'detecções estão na faixa mais forte',
+    note: `São os pontos vermelho-escuros da legenda, a partir de ${limit}\u00a0MW.`,
+  }),
+  factPerMinute: (hours) => ({
+    text: 'detecções por minuto, em média',
+    note: `É o total dividido por ${hours} horas. Na prática, elas chegam em grupos, quando os satélites passam.`,
+  }),
+  factSatellites: (n21) => ({
+    text: 'detecções vieram do satélite NOAA-20',
+    note: `O NOAA-21 fez ${n21}. Os dois podem registrar o mesmo calor, então o mesmo ponto quente pode contar mais de uma vez.`,
+  }),
+  factConfidence: {
+    text: 'das detecções têm confiança alta',
+    note: 'A confiança descreve a qualidade da leitura do satélite. Ela não confirma um incêndio.',
+  },
+  factSouth: {
+    text: 'das detecções estão ao sul do Equador',
+    note: 'O Equador é a linha que divide a Terra em norte e sul. As demais estão ao norte.',
+  },
 
   detailTitle: 'Detecção selecionada',
   detailPower: 'Potência radiativa (FRP)',
