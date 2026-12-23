@@ -3,10 +3,14 @@ from __future__ import annotations
 
 import gzip
 import json
+import logging
 from datetime import datetime
 
 from .firms import Detection
 from .normalize import frp_band
+from .ranking import summarize
+
+logger = logging.getLogger(__name__)
 
 
 def _utc(value: datetime) -> str:
@@ -28,6 +32,15 @@ def feature(detection: Detection) -> dict:
     }
 
 
+def _countries(detections: list[Detection]) -> dict | None:
+    """Sem a contagem por país, o mapa e o resto da resposta seguem normais."""
+    try:
+        return summarize(detections)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("contagem por país indisponível: %s", exc.__class__.__name__)
+        return None
+
+
 def encode(detections: list[Detection], *, invalid: int, generated_at: datetime) -> bytes:
     """Um dia mundial tem ~20 MB em JSON e ~1,2 MB em gzip (medido em 2026-12-22).
 
@@ -43,6 +56,7 @@ def encode(detections: list[Detection], *, invalid: int, generated_at: datetime)
             "lastDetectionAt": _utc(last) if last else None,
             "total": len(detections),
             "invalid": invalid,
+            "countries": _countries(detections),
         },
         "features": [feature(detection) for detection in detections],
     }

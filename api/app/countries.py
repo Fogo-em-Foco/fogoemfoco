@@ -16,13 +16,23 @@ BORDERS_PATH = Path(__file__).resolve().parent.parent / "data" / "countries.geoj
 COAST_SLACK_DEGREES = 0.05
 
 
+def _features() -> list[dict]:
+    return json.loads(BORDERS_PATH.read_text(encoding="utf-8"))["features"]
+
+
+@lru_cache(maxsize=1)
+def names() -> dict[str, dict[str, str]]:
+    """Nome de cada código nos dois idiomas do site."""
+    return {p["code"]: {"en": p["en"], "pt": p["pt"]} for p in (f["properties"] for f in _features())}
+
+
 @lru_cache(maxsize=1)
 def _borders():
-    # Importado aqui: só o job usa, e as outras rotas não pagam por isso na partida.
+    # Importado aqui: só quem conta por país paga por isso, e não a partida do app.
     import shapely
     from shapely.geometry import shape
 
-    features = json.loads(BORDERS_PATH.read_text(encoding="utf-8"))["features"]
+    features = _features()
     # Cada ilha ou pedaço separado: o índice descarta muito mais com caixas pequenas.
     parts, owners = shapely.get_parts([shape(f["geometry"]) for f in features], return_index=True)
     shapely.prepare(parts)
