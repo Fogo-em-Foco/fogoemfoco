@@ -21,6 +21,8 @@ Fogo em Foco opens on a 3D globe. Each dot marks a heat detection recorded by a 
 
 Detections come exclusively from **[NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)**, using the VIIRS instruments (375 m) on the NOAA-20 and NOAA-21 satellites. The site's backend validates them and serves them as GeoJSON. Borders and names come from **[Mapbox](https://www.mapbox.com/)**, with OpenStreetMap data. The Earth picture is NASA's **[Blue Marble: Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry)** (December 2004), a fixed image served by the site itself. Closer in, it gives way to NASA's Landsat mosaic of 2000 (30 m), loaded as fixed tiles from **[NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/)**. Neither is live, and neither shows the Earth as it is today.
 
+The side panel has a card with up to **20 facts** about the day on screen and the **five countries or territories with the most detections**. They are calculated from that day's detections, so today's numbers change as new data arrives. The ranking counts detections, not burned area.
+
 Once a day, a job stores the previous days' worldwide detections and their totals per country. Past days on the site come from this copy, or from NASA FIRMS if one is missing. Country borders come from **[Natural Earth](https://www.naturalearthdata.com/)** (public domain, 1:50m). They are simplified, so a detection very close to a border can be counted in the neighboring country, and the way disputed areas are drawn is theirs, not a position of this project.
 
 A few things worth knowing:
