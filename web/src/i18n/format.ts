@@ -11,8 +11,10 @@ function build(numbers: string, dates: string, monthStyle: '2-digit' | 'short', 
   const time = new Intl.DateTimeFormat(dates, { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
   return {
+    decimal: (value: number) => power.format(value),
     integer: (value: number) => integer.format(value),
     power: (value: number) => `${power.format(value)}\u00a0MW`,
+    latitude: (value: number) => `${power.format(Math.abs(value))}°\u00a0${value >= 0 ? 'N' : 'S'}`,
     percent: (share: number) => percent.format(share),
     /** Um dia UTC ("2026-12-20"): 20/12/2026 ou 20 Dec 2026. */
     day: (value: string) => fullDay.format(new Date(value)),
