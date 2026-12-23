@@ -1,6 +1,6 @@
 // FRP (fire radiative power, MW) é medido por detecção pela fonte.
 // Nunca chamar de severidade, risco ou tamanho do incêndio.
-export type FrpBand = {
+type FrpBand = {
   min: number
   color: string
   radius: number
@@ -14,14 +14,6 @@ export const FRP_BANDS: FrpBand[] = [
   { min: 50, color: '#E8321E', radius: 5.6, label: '50–150' },
   { min: 150, color: '#A8180C', radius: 7.5, label: '> 150' },
 ]
-
-export function frpBand(frp: number): FrpBand {
-  let band = FRP_BANDS[0]
-  for (const candidate of FRP_BANDS) {
-    if (frp >= candidate.min) band = candidate
-  }
-  return band
-}
 
 /** Expressão do Mapbox: cor por faixa de FRP. */
 export const FRP_COLOR_EXPRESSION = [

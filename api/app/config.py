@@ -1,15 +1,6 @@
 """Configuração do adaptador. Nada de URL vinda da requisição: allowlist fixa."""
 from __future__ import annotations
 
-SIPAM_BASE_URL = "https://panorama.sipam.gov.br/painel-do-fogo/api"
-
-# Só estas rotas podem ser chamadas pelo adaptador.
-DETECTION_PATHS = ("/v1/focos/censipam", "/v1/focos/firms", "/v1/focos/goes")
-DEFAULT_DETECTION_PATH = "/v1/focos/censipam"
-
-# A fonte SIPAM pode levar mais de um minuto no handshake TLS; cortar cedo demais devolve 503.
-FETCH_TIMEOUT_SECONDS = 120.0
-
 # NASA FIRMS (DEC-022): só esta rota e estes produtos VIIRS de 375 m.
 FIRMS_BASE_URL = "https://firms.modaps.eosdis.nasa.gov"
 FIRMS_SOURCES = ("VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT")
