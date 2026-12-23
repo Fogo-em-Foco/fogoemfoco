@@ -2,7 +2,7 @@
 
 **A website that turns satellite heat detections into an interactive 3D globe of the world.**
 
-> **Live site:** not published yet. The public URL will be added here once the site is deployed. There is nothing to install or run to visit it: it works in a web browser.
+> **Live site:** [fogoemfoco.ferds.dev](https://fogoemfoco.ferds.dev). There is nothing to install: it works in a web browser.
 
 ## What you see
 
@@ -14,14 +14,12 @@ Fogo em Foco opens on a 3D globe. Each dot marks a heat detection recorded by a 
 - **Click any dot** to open its details: FRP, satellite, confidence, day or night, detection time and approximate coordinates.
 - **Satellite tracks**, off by default, draw where NOAA-20 and NOAA-21 passed: the last orbit with the satellites moving for today, or every orbit of a past day. Positions are calculated from the orbits published by [CelesTrak](https://celestrak.org/) and are approximate.
 - **Wind**, off by default, shows the wind 10 m above the ground as moving streaks: the forecast for the current hour, or the estimate for 12:00 UTC of a past day. It comes from NOAA's [GFS model](https://registry.opendata.aws/noaa-gfs-bdp-pds/), whose latest run can be some hours old, with one point per degree (about 110 km), so it is not the exact wind at a detection. The movement is sped up to be visible: stronger wind runs faster, but not in proportion. With reduced motion on in the device or browser, the wind stays off and a short notice explains how to turn that option off.
-- **Data facts** in the panel rotate through quick facts computed from the detections on screen, such as the highest FRP or the share recorded at night. Click or tap the right or left half of the card for the next or previous one.
+- **Facts and countries** share a card in the panel. Up to 20 facts, such as the highest FRP or the share recorded at night, take turns; click or tap the right or left half of the card for the next or previous one. The Countries tab lists the five countries or territories with the most detections. Everything is calculated from the detections of the day on screen, so today's numbers change as new data arrives. The ranking counts detections, not burned area.
 - **English or Portuguese**, at `/en/` and `/pt/`. The root address opens today in English. A day has its own address, such as `/en/20122026` (DDMMYYYY); `/20122026` leads to the English one.
 
 ## Where the data comes from
 
 Detections come exclusively from **[NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/)**, using the VIIRS instruments (375 m) on the NOAA-20 and NOAA-21 satellites. The site's backend validates them and serves them as GeoJSON. Borders and names come from **[Mapbox](https://www.mapbox.com/)**, with OpenStreetMap data. The Earth picture is NASA's **[Blue Marble: Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry)** (December 2004), a fixed image served by the site itself. Closer in, it gives way to NASA's Landsat mosaic of 2000 (30 m), loaded as fixed tiles from **[NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/)**. Neither is live, and neither shows the Earth as it is today.
-
-The side panel has a card with up to **20 facts** about the day on screen and the **five countries or territories with the most detections**. They are calculated from that day's detections, so today's numbers change as new data arrives. The ranking counts detections, not burned area.
 
 Once a day, a job stores the previous days' worldwide detections and their totals per country. Past days on the site come from this copy, or from NASA FIRMS if one is missing. Country borders come from **[Natural Earth](https://www.naturalearthdata.com/)** (public domain, 1:50m). They are simplified, so a detection very close to a border can be counted in the neighboring country, and the way disputed areas are drawn is theirs, not a position of this project.
 
@@ -37,23 +35,26 @@ A few things worth knowing:
 
 ```mermaid
 flowchart LR
-    A[NASA FIRMS API] --> B[Backend adapter]
-    B --> C[Validated worldwide GeoJSON]
-    C --> D[Interactive 3D globe in the browser]
-    E[Mapbox basemap] --> D
+    A[NASA FIRMS] --> B[Backend]
+    F[CelesTrak orbits] --> B
+    G[NOAA GFS wind] --> B
+    B <-- daily job, past days --> H[(Postgres)]
+    B --> D[3D globe in the browser]
+    E[Mapbox and NASA imagery] --> D
 ```
 
 | Layer | What it does | Built with |
 |---|---|---|
 | Frontend | Renders the globe, points, legend and detail card | React, TypeScript, Mapbox GL JS |
-| Backend | Fetches FIRMS data, validates it, serves compressed GeoJSON | FastAPI (Python) |
-| Packaging | One container serves the website and the API from the same address | Docker |
+| Backend | Fetches and validates detections, orbits and wind; counts countries; serves compressed data | FastAPI (Python) |
+| Storage | Keeps the last 35 days of detections and the daily totals | Postgres (Supabase) |
+| Hosting | Serves the website and the API from the same address, with one daily job | Vercel; a Docker image also works |
 
 ## Project links
 
 - Organization: [Fogo-em-Foco](https://github.com/Fogo-em-Foco)
 - Repository: [Fogo-em-Foco/fogoemfoco](https://github.com/Fogo-em-Foco/fogoemfoco)
-- Live site: not published yet
+- Live site: [fogoemfoco.ferds.dev](https://fogoemfoco.ferds.dev)
 
 ## Note on the interface
 

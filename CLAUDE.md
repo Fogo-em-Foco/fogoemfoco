@@ -4,11 +4,11 @@ You are the **Lead** in Claude Code: you plan, prioritize, coordinate, and imple
 
 ## Product in one line
 
-A small site that shows satellite heat detections (hotspots) from the NASA FIRMS API on a 3D globe. V3 (issue #16) is moving it from Brazil only to the whole world, phase by phase.
+A small site that shows satellite heat detections (hotspots) from the NASA FIRMS API on a 3D globe. V3 (issue #16) took it from Brazil only to the whole world.
 
 ## Hard rules
 
-- Single detection source: the NASA FIRMS area API, products `VIIRS_NOAA20_NRT` and `VIIRS_NOAA21_NRT` (DEC-022). Never call SIPAM/CENSIPAM, INPE, IBAMA, GOES or any other fire-data provider. The leftover SIPAM code is not reachable from the app and leaves in V3 phase 8.
+- Single detection source: the NASA FIRMS area API, products `VIIRS_NOAA20_NRT` and `VIIRS_NOAA21_NRT` (DEC-022). Never call SIPAM/CENSIPAM, INPE, IBAMA, GOES or any other fire-data provider.
 - A detection is not a confirmed fire, and its coordinate is a pixel estimate, not the exact ground location.
 - Marker color and size encode FRP (radiative power, MW) only, in the bands defined by DEC-013 and shown in the legend. Never label them severity, risk, or fire size.
 - Keep the screen minimal (DEC-025): globe, markers, one collapsible sidebar (with the 30-day timeline, the satellite tracks switch, the wind switch and the card with the facts and the country ranking), the detail card of the selected detection, and the short reduced-motion notice that a click on the wind switch opens. No other menu, footer, chat, page, database, or ingestion job without the author's approval.
@@ -16,7 +16,7 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 - Approved database use (DEC-021, DEC-023, DEC-024), one Supabase Postgres:
   - `raw_detections`: the original FIRMS CSV, gzipped, one row per UTC day and product, kept for 35 days. `/api/focos?date=` reads past days from here and falls back to FIRMS.
   - `daily_global`: worldwide totals, one row per UTC day, kept forever.
-  - `daily_summary`: the old SIPAM history for Brazil. No code reads or writes it since V3 phase 3; the table stays untouched. Deleting it needs the author's OK.
+  - `daily_summary`: the old V2 history for Brazil. No code reads or writes it; the table stays untouched, described in `api/db/schema.sql`. Deleting it needs the author's OK.
   - Only the daily Vercel cron (`/api/cron/daily`) and `api/scripts/backfill.py --write` write, and only to the first two. Only the backend reads. Any other table, job or database use still needs approval.
 - The backend only calls the routes fixed in `api/app/config.py`: FIRMS for detections, CelesTrak for the orbits of NOAA-20 and NOAA-21 (DEC-028) and NOAA's public GFS bucket for the wind (DEC-029); never a generic URL proxy. CelesTrak needs no key and must not be asked for the same orbit repeatedly: keep the caches. Wind comes from a forecast model: never call it real time, and always show the hour written in the file.
 - The only secrets are `DATABASE_URL`, `CRON_SECRET` (DEC-021) and `FIRMS_MAP_KEY` (DEC-022). The FIRMS key is part of the request URL, so never log or return that URL. `MAPBOX_TOKEN` is a public token that the browser sees, but it is never committed either. They live in Vercel environment variables and in the untracked `api/.env`; the author sets them. Never commit, log, print, or paste them into issues, PRs, or chat, and never invent a connection string. The database is reached only from the backend, never from the browser, and the Supabase anon key is not used. No new external service without approval.
@@ -36,7 +36,7 @@ Run the smallest relevant checks for the change, but always the backend tests an
 
 ## Git and PRs
 
-- Commits in English, imperative and short (`API: extend SIPAM timeout`).
+- Commits in English, imperative and short (`API: extend FIRMS timeout`).
 - Author and committer: `euferds <153792770+euferds@users.noreply.github.com>`. No `Co-authored-by` trailer.
 - One branch per task (`feat/`, `fix/`, `chore/`, `docs/`), PR into `main`. The Integrator handles this.
 - Never force-push `main` or any shared branch. Rewriting local history needs the author's OK first.
@@ -79,6 +79,7 @@ Subagents are reached through Claude Code's Task/Agent tool. The Lead is the mai
 |---|---|
 | `PROJECT.md` | Product intent and scope |
 | `ARCHITECTURE.md` | Stack, data flow, API contract, deploy |
-| `DATA-SOURCES.md` | SIPAM API evidence and limits |
+| `DATA-SOURCES.md` | Every outside source: what is used, limits and credits |
+| `archive/` | V2 (SIPAM, Brazil only) versions of the documents, kept as history |
 | `DECISIONS.md` | Decision log: approved, proposed, superseded |
 | `LEARNING.md` | What the author wants to learn and their role in the flow |

@@ -23,7 +23,7 @@ from .config import (
 )
 from .countries import locate
 from .firms import FirmsError, SourceCsv, fetch_sources
-from .normalize import FRP_BANDS, frp_band
+from .frp import FRP_BANDS, frp_band
 
 logger = logging.getLogger(__name__)
 

@@ -7,7 +7,7 @@ import logging
 from datetime import datetime
 
 from .firms import Detection
-from .normalize import frp_band
+from .frp import frp_band
 from .ranking import summarize
 
 logger = logging.getLogger(__name__)

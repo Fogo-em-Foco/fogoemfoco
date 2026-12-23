@@ -21,7 +21,7 @@ You are the Reviewer for Fogo em Foco. You receive a change from the Lead and re
 - Marker color and size encode FRP with the approved bands; no invented severity, risk, or size.
 - Schema validation is strict: a changed upstream shape fails loudly instead of rendering wrong data.
 - Time is stored in UTC, and any time on screen states or follows the approved time zone.
-- Detections are worldwide: no country filter. The frozen SIPAM daily totals are never mixed with FIRMS totals.
+- Detections are worldwide: no country filter. The old Brazil totals in `daily_summary` are never read or mixed with FIRMS totals.
 
 **Security**
 
