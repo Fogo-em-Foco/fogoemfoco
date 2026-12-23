@@ -30,6 +30,20 @@ SATELLITES = {"N20": 43013, "N21": 54234}
 ORBIT_TTL_SECONDS = 6 * 3600
 ORBIT_MAX_AGE_DAYS = 14
 CDN_TRACKS = "public, s-maxage=21600, stale-while-revalidate=86400, stale-if-error=86400"
+# Vento (V3, fase 5): só este depósito público da NOAA, com as rodadas do modelo GFS.
+GFS_URL = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
+GFS_TIMEOUT_SECONDS = 8.0
+GFS_DEADLINE_SECONDS = 20.0
+GFS_MAX_BYTES = 4_000_000
+# Há uma rodada a cada 6 h; medido em 2026-12-23, os arquivos saem de 3h30 a 3h50 depois.
+GFS_PUBLISH_DELAY_HOURS = 4
+GFS_RUNS_TRIED = 3
+# Num dia passado, um horário só, escrito na tela (decisão do autor, DEC-029).
+WIND_PAST_HOUR = 12
+# O vento de uma hora não muda mais; o prazo só libera a memória.
+WIND_TTL_SECONDS = 24 * 3600
+CDN_WIND_NOW = "public, s-maxage=3600"
+CDN_WIND_PAST = "public, s-maxage=604800, stale-while-revalidate=2592000"
 CACHE_TTL_SECONDS = 600
 # Cópia dos dias passados na rede da Vercel, por região. O dia que o job diário ainda pode
 # recalcular, ou que veio direto da FIRMS, vale pouco; o já fechado e guardado, um dia.

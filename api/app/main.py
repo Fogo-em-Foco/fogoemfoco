@@ -30,6 +30,8 @@ from .config import (
     CDN_RECENT_DAY,
     CDN_SETTLED_DAY,
     CDN_TRACKS,
+    CDN_WIND_NOW,
+    CDN_WIND_PAST,
     DEFAULT_HOURS,
     DEV_ORIGINS,
     FAILURE_TTL_SECONDS,
@@ -37,17 +39,21 @@ from .config import (
     MAX_HOURS,
     MIN_HOURS,
     ORBIT_TTL_SECONDS,
+    WIND_PAST_HOUR,
+    WIND_TTL_SECONDS,
 )
 from .daily import run_daily
 from .db import DatabaseUnavailable, PostgresStore, connect
 from .firms import Detection, FirmsError, fetch_world, read_stored
 from .geojson import encode
 from .orbits import OrbitError, encode_day, fetch_orbits
+from .wind import WindError, fetch_wind
 
 WEB_DIST = Path(__file__).resolve().parent.parent.parent / "web" / "dist"
 logger = logging.getLogger(__name__)
 CLOCK_SKEW = timedelta(minutes=5)
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+HOUR_PATTERN = re.compile(r"(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3])")
 # /en/20122026. Outros números e traços também abrem a página, que explica o formato certo.
 DAY_PAGE = re.compile(r"(en|pt)/[0-9-]+")
 SHARED_DAY = re.compile(r"[0-9]{8}")
@@ -56,6 +62,7 @@ SHARED_DAY = re.compile(r"[0-9]{8}")
 class State:
     cache: TtlCache | None = None
     orbits: TtlCache | None = None
+    wind: TtlCache | None = None
 
 
 state = State()
@@ -65,6 +72,7 @@ state = State()
 async def lifespan(_: FastAPI):
     state.cache = TtlCache(CACHE_TTL_SECONDS, FAILURE_TTL_SECONDS)
     state.orbits = TtlCache(ORBIT_TTL_SECONDS, FAILURE_TTL_SECONDS)
+    state.wind = TtlCache(WIND_TTL_SECONDS, FAILURE_TTL_SECONDS)
     yield
 
 
@@ -168,6 +176,39 @@ async def trajetorias(date_param: str = Query(alias="date")) -> Response:
         raise HTTPException(status_code=503, detail="trajetórias indisponíveis") from exc
     headers = {"Content-Encoding": "gzip", "Vercel-CDN-Cache-Control": CDN_TRACKS}
     return Response(body, media_type="application/json", headers=headers)
+
+
+@app.get("/api/vento")
+async def vento(time_param: str = Query(alias="time")) -> Response:
+    """Vento a 10 m numa hora UTC (``2026-12-23T17``): perto de agora, ou às 12:00 de um dia passado."""
+    time, past = _parse_hour(time_param)
+    assert state.wind is not None
+    try:
+        # O meio-dia visto hoje era previsão; no dia seguinte, vale a rodada das 12:00.
+        body = await state.wind.get_or_create(f"{time_param}:{past}", lambda: fetch_wind(time))
+    except WindError as exc:
+        logger.warning("vento: %s", exc)
+        raise HTTPException(status_code=503, detail="vento indisponível") from exc
+    headers = {"Content-Encoding": "gzip", "Vercel-CDN-Cache-Control": CDN_WIND_PAST if past else CDN_WIND_NOW}
+    return Response(body, media_type="application/json", headers=headers)
+
+
+def _parse_hour(value: str) -> tuple[datetime, bool]:
+    match = HOUR_PATTERN.fullmatch(value)
+    if not match:
+        raise HTTPException(status_code=422, detail="time deve ser YYYY-MM-DDTHH (UTC)")
+    now = datetime.now(timezone.utc)
+    try:
+        time = datetime.fromisoformat(f"{match[1]}T{match[2]}:00:00+00:00")
+    except ValueError:
+        raise HTTPException(status_code=422, detail="time inválido") from None
+    # Folga para o relógio do visitante e para a página que ainda mostra a hora anterior.
+    if timedelta(hours=-1) <= now - time <= timedelta(hours=3):
+        return time, False
+    day = _parse_day(match[1])
+    if day >= now.date() or time.hour != WIND_PAST_HOUR:
+        raise HTTPException(status_code=422, detail=f"time deve ser a hora atual ou {WIND_PAST_HOUR}:00 de um dia passado")
+    return time, True
 
 
 def _parse_day(value: str) -> date:
