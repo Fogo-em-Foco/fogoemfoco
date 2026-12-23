@@ -1,277 +1,61 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import 'maplibre-gl/dist/maplibre-gl.css'
+import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import './styles.css'
-import { FRP_BANDS } from './data/frp'
-import { formatClock, isStale, lastDetectionLabel, loadedAtLabel, STALE_AFTER_HOURS } from './data/freshness'
-import { HISTORY_DAYS } from './data/history'
 import type { Hotspot } from './data/types'
-import { useHistory } from './data/useHistory'
 import { useHotspots } from './data/useHotspots'
-import { createGlobe, updateHotspots } from './map/globe'
-import { HistoryPanel } from './ui/HistoryPanel'
+import { useLanguage } from './i18n/language'
+import { useGlobe } from './map/useGlobe'
+import { DetectionDetail } from './ui/DetectionDetail'
+import { Sidebar } from './ui/Sidebar'
+import { COMPACT_QUERY, useMediaQuery } from './ui/useMediaQuery'
 
 const WINDOW_HOURS = 24
-
-const dateTime = new Intl.DateTimeFormat('pt-BR', {
-  timeZone: 'America/Sao_Paulo',
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-})
-
-// Relógio de um minuto: o aviso de atraso aparece mesmo sem nova resposta da API.
-const NOW_TICK_MS = 60_000
-
-function confidenceLabel(code: string): string {
-  const map: Record<string, string> = {
-    l: 'Baixa',
-    n: 'Nominal',
-    h: 'Alta',
-  }
-  return map[code.toLowerCase()] ?? code
-}
-
-const SATELLITE_NAMES: Record<string, string> = { N20: 'NOAA-20', N21: 'NOAA-21' }
-
-function coordinateLabel([lon, lat]: number[]): string {
-  const latitude = `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}`
-  const longitude = `${Math.abs(lon).toFixed(4)}°${lon >= 0 ? 'L' : 'O'}`
-  return `${latitude}, ${longitude}`
-}
+// A descrição em português cabe numa linha e o ✕ fica com 20 px de cada lado.
+const SIDEBAR_PX = 400
 
 function App() {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<ReturnType<typeof createGlobe> | null>(null)
-  const dataRef = useRef<Hotspot[]>([])
+  const { language, t } = useLanguage()
+  const compact = useMediaQuery(COMPACT_QUERY)
+  // Aberta no computador e fechada no celular, até a pessoa escolher.
+  const [choice, setChoice] = useState<boolean | null>(null)
+  const open = choice ?? !compact
 
-  const [selectedHotspot, setSelectedHotspot] = useState<Hotspot | null>(null)
-  const [curiosityIndex, setCuriosityIndex] = useState(0)
-  const [now, setNow] = useState(() => Date.now())
+  const [selected, setSelected] = useState<Hotspot | null>(null)
+  // Estável de propósito: se mudasse, o mapa seria recriado (e contaria de novo na cota).
+  const select = useCallback((spot: Hotspot) => {
+    setSelected(spot)
+    // Em tela pequena o painel cobriria o detalhe.
+    if (window.matchMedia(COMPACT_QUERY).matches) setChoice(false)
+  }, [])
+  const closeDetail = useCallback(() => setSelected(null), [])
+
   const data = useHotspots(WINDOW_HOURS)
-  const history = useHistory(HISTORY_DAYS)
-
-  const curiosities = useMemo(() => {
-    if (data.status !== 'ready' || data.hotspots.length === 0) return []
-    const { hotspots } = data
-    // Sem Math.max(...lista): com ~100 mil pontos, o spread pode estourar a pilha.
-    const maxFrp = hotspots.reduce((max, { properties }) => Math.max(max, properties.frp), 0)
-    const satCount = new Set(hotspots.map(({ properties }) => properties.satellite)).size
-
-    return [
-      `Maior potência radiativa: ${maxFrp.toFixed(1)} MW`,
-      `${satCount} satélites diferentes enviando dados`,
-      `${hotspots.length.toLocaleString('pt-BR')} detecções nas últimas 24 horas`,
-    ]
-  }, [data])
-
-  useEffect(() => {
-    if (!containerRef.current) return
-    const map = createGlobe(containerRef.current, () => dataRef.current, (spot) => setSelectedHotspot(spot))
-    mapRef.current = map
-    return () => {
-      mapRef.current = null
-      map.remove()
-    }
-  }, [])
-
+  const containerRef = useRef<HTMLDivElement>(null)
   // Só os pontos importam para o mapa: uma falha de atualização não os redesenha.
-  const readyHotspots = data.status === 'ready' ? data.hotspots : null
+  const { status: globe, showDefaultView } = useGlobe(containerRef, data.status === 'ready' ? data.hotspots : null, language, open && !compact ? SIDEBAR_PX : 0, select)
 
-  useEffect(() => {
-    if (!readyHotspots) return
-    // O mapa lê esta ref ao terminar de carregar, caso os dados cheguem antes dele.
-    dataRef.current = readyHotspots
-    if (mapRef.current) updateHotspots(mapRef.current, readyHotspots)
-  }, [readyHotspots])
+  const backToDefaultView = useCallback(() => {
+    setSelected(null)
+    showDefaultView()
+  }, [showDefaultView])
 
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), NOW_TICK_MS)
-    return () => clearInterval(timer)
-  }, [])
-
-  useEffect(() => {
-    if (curiosities.length === 0) return
-    const timer = setInterval(() => setCuriosityIndex((i) => (i + 1) % curiosities.length), 10_000)
-    return () => clearInterval(timer)
-  }, [curiosities.length])
-
-  const stats = useMemo(() => {
-    if (data.status !== 'ready') return null
-    const last = data.meta.lastDetectionAt ? new Date(data.meta.lastDetectionAt) : null
-    const stale = last !== null && isStale(last, now)
-
-    return {
-      total: data.hotspots.length,
-      lastClock: last ? formatClock(last) : null,
-      stale,
-      staleLabel: stale && last ? lastDetectionLabel(last, now) : null,
-      refreshFailed: data.refreshFailed,
-      loadedLabel: loadedAtLabel(new Date(data.receivedAt), now),
-    }
-  }, [data, now])
-
-  const loading = data.status === 'loading'
-  // Primeira carga falhou: não há dado nenhum para mostrar (#8).
-  const unavailable = data.status === 'error'
-  // A fonte respondeu, mas sem detecções: não é falha nem atraso.
-  const empty = stats !== null && stats.total === 0
+  const totals = compact ? t.totalsInPanel : t.totalsBeside
+  const message = {
+    loading: t.globeLoading,
+    ready: null,
+    unavailable: `${t.globeUnavailable} ${totals}`,
+    unsupported: `${t.globeUnsupported} ${totals}`,
+  }[globe]
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <div className="brand-text">
-            <span className="brand-name">FOGO EM FOCO</span>
-            <span className="brand-desc">
-              Detecções de focos de calor no mundo ·{' '}
-              <a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">
-                NASA FIRMS
-              </a>
-            </span>
-            <nav className="brand-links" aria-label="Links do projeto">
-              <a
-                className="brand-link"
-                href="https://github.com/Fogo-em-Foco/fogoemfoco"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="GitHub do projeto"
-                title="GitHub do projeto"
-              >
-                <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true">
-                  <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
-                </svg>
-              </a>
-              <a
-                className="brand-link"
-                href="https://www.linkedin.com/in/pedroferds/"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="LinkedIn de Pedro"
-                title="LinkedIn de Pedro"
-              >
-                <svg viewBox="0 0 16 16" width="18" height="18" fill="currentColor" aria-hidden="true">
-                  <path d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146Zm4.943 12.248V6.169H2.542v7.225h2.401Zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016Zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016l.016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4Z" />
-                </svg>
-              </a>
-            </nav>
-          </div>
-        </div>
-      </header>
-
-      <section className="top-right-card" aria-label="Última detecção e totais">
-        {unavailable ? (
-          <div className="top-right-row">
-            <span className="top-right-big">Fonte indisponível no momento</span>
-          </div>
-        ) : empty ? (
-          <div className="top-right-row">
-            <span className="top-right-big">Nenhuma detecção nas últimas {WINDOW_HOURS} horas</span>
-          </div>
-        ) : (
-          <>
-            <div className="top-right-row">
-              <span className="top-right-big">
-                {loading ? '…' : (stats?.total.toLocaleString('pt-BR') ?? '…')}
-              </span>
-              detecções de calor por satélite no mundo nas últimas {WINDOW_HOURS} horas
-            </div>
-            {stats?.staleLabel ? (
-              <div className="top-right-row">
-                <span className="top-right-time">{stats.staleLabel}</span>
-              </div>
-            ) : loading || stats?.lastClock ? (
-              <div className="top-right-row">
-                Atualizado pela última vez às{' '}
-                <span className="top-right-time">{stats?.lastClock ?? '…'}</span>
-              </div>
-            ) : null}
-          </>
-        )}
-        {/* Um aviso por vez: falha na frente do atraso. */}
-        <div className="top-right-status" role="status" aria-live="polite">
-          {unavailable ? (
-            <div className="top-right-notice top-right-notice-error">
-              <p>Não foi possível carregar os dados da NASA FIRMS. Tentando de novo a cada 10 minutos.</p>
-            </div>
-          ) : stats?.refreshFailed ? (
-            <p className="top-right-notice top-right-notice-error">
-              <strong>Última atualização falhou.</strong> Mostrando os dados carregados {stats.loadedLabel}.
-            </p>
-          ) : stats?.stale ? (
-            <p className="top-right-notice top-right-notice-stale">
-              <strong>Dados atrasados:</strong> sem detecções novas há mais de {STALE_AFTER_HOURS} horas
-            </p>
-          ) : null}
-        </div>
-        {history.status === 'ready' && <HistoryPanel history={history.data} />}
-      </section>
-
-      <div className="globe" ref={containerRef} aria-label="Globo com focos de calor no mundo" />
-
-      <section className="legend" aria-label="Legenda de potência radiativa">
-        <p className="legend-title">Potência radiativa (FRP, MW)</p>
-        <ul className="legend-items">
-          {FRP_BANDS.map((band) => (
-            <li key={band.label}>
-              <span
-                className="legend-dot"
-                style={{ background: band.color, width: band.radius + 2, height: band.radius + 2 }}
-                aria-hidden="true"
-              />
-              <span>{band.label}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {curiosities.length > 0 && (
-        <section className="curiosity curiosity-bottom-left" aria-label="Curiosidade dos dados">
-          <span className="curiosity-label">Curiosidade dos dados<span className="curiosity-note">(Muda a cada 10 segundos)</span></span>
-          <span className="curiosity-text">{curiosities[curiosityIndex]}</span>
-        </section>
-      )}
-
-      {selectedHotspot && (
-        <section className="hotspot-detail hotspot-detail-light" aria-label="Detalhes da detecção selecionada">
-          <h2 className="hotspot-detail-title">Detecção selecionada</h2>
-          <button
-            type="button"
-            className="hotspot-detail-close"
-            aria-label="Fechar"
-            onClick={() => setSelectedHotspot(null)}
-          >
-            ✕
-          </button>
-          <div className="hotspot-detail-body">
-            <div className="detail-row">
-              <span className="detail-label">Potência radiativa (FRP)</span>
-              <span className="detail-value">{selectedHotspot.properties.frp.toFixed(1)} MW</span>
-            </div>
-            <div className="detail-row">
-              <span className="detail-label">Satélite</span>
-              <span className="detail-value">{SATELLITE_NAMES[selectedHotspot.properties.satellite]}</span>
-            </div>
-            <div className="detail-row">
-              <span className="detail-label">Confiança</span>
-              <span className="detail-value">{confidenceLabel(selectedHotspot.properties.confidence)}</span>
-            </div>
-            <div className="detail-row">
-              <span className="detail-label">Detectado em</span>
-              <span className="detail-value">{dateTime.format(new Date(selectedHotspot.properties.acquiredAt))}</span>
-            </div>
-            <div className="detail-row">
-              <span className="detail-label">Coordenada</span>
-              <span className="detail-value">
-                {coordinateLabel(selectedHotspot.geometry.coordinates)}
-              </span>
-            </div>
-          </div>
-          <p className="hotspot-detail-note">
-            Detecção de satélite, não incêndio confirmado. Coordenada é estimativa de pixel.
-          </p>
-        </section>
-      )}
+    <div className={open ? 'app app-open' : 'app'} style={{ '--sidebar': `${SIDEBAR_PX}px` } as CSSProperties}>
+      <Sidebar data={data} hours={WINDOW_HOURS} open={open} onToggle={() => setChoice(!open)} />
+      <main className="stage">
+        <div className="globe" ref={containerRef} role="region" aria-label={t.globeLabel} />
+        <p className="globe-message" role="status">
+          {message}
+        </p>
+        {selected && <DetectionDetail spot={selected} onClose={closeDetail} onBack={backToDefaultView} />}
+      </main>
     </div>
   )
 }

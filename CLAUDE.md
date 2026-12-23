@@ -11,7 +11,8 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 - Single detection source: the NASA FIRMS area API, products `VIIRS_NOAA20_NRT` and `VIIRS_NOAA21_NRT` (DEC-022). Never call SIPAM/CENSIPAM, INPE, IBAMA, GOES or any other fire-data provider. The leftover SIPAM code is not reachable from the app and leaves in V3 phase 8.
 - A detection is not a confirmed fire, and its coordinate is a pixel estimate, not the exact ground location.
 - Marker color and size encode FRP (radiative power, MW) only, in the bands defined by DEC-013 and shown in the legend. Never label them severity, risk, or fire size.
-- Keep the screen minimal: site name, globe, markers, compact dark summary panel. No sidebar, menu, footer, chat, new page, database, or ingestion job without the author's approval.
+- Keep the screen minimal (DEC-025): globe, markers, one collapsible sidebar and the detail card of the selected detection. No other menu, footer, chat, page, database, or ingestion job without the author's approval.
+- Every visible text exists in English and Portuguese, in `web/src/i18n/strings.ts`, and is approved by the author before coding. The language comes only from the URL (`/en/`, `/pt/`), never from the browser. Times on screen are UTC. Keep the Mapbox logo and attribution visible.
 - Approved database use (DEC-021, DEC-023, DEC-024), one Supabase Postgres:
   - `raw_detections`: the original FIRMS CSV, gzipped, one row per UTC day and product, kept for 35 days.
   - `daily_global`: worldwide totals, one row per UTC day, kept forever.
@@ -26,7 +27,7 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 
 | Part | Where | Checks |
 |---|---|---|
-| Frontend: React 19, TypeScript, Vite 8, MapLibre GL JS 6 | `web/` | `npm run build`, `npm run lint` (inside `web/`) |
+| Frontend: React 19, TypeScript, Vite 8, Mapbox GL JS 3 | `web/` | `npm run build`, `npm run lint`, `npm test` (inside `web/`) |
 | Backend: FastAPI, httpx, Pydantic, psycopg 3 | `api/` | `.venv/bin/pytest -q` (inside `api/`; needs no keys and no network) |
 | Container: one image serves site and API | root `Dockerfile` | `docker build -t fogoemfoco . && docker run --rm -p 8000:8000 fogoemfoco`, then `curl -s localhost:8000/api/health` |
 | Vercel: serverless API plus static site, one daily cron | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string; Hobby allows one cron run per day |

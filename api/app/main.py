@@ -13,14 +13,16 @@ import os
 import re
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
+from os import PathLike
 from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Header, HTTPException, Query
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from .cache import TtlCache
 from .config import (
@@ -205,10 +207,43 @@ async def historico(
     }
 
 
-if WEB_DIST.is_dir():
-    app.mount("/", StaticFiles(directory=WEB_DIST, html=True), name="web")
-else:
+@app.get("/api/config")
+async def config() -> JSONResponse:
+    """Token público do Mapbox, que o navegador precisa ver. ``null`` se não houver."""
+    token = os.environ.get("MAPBOX_TOKEN", "").strip()
+    if token and not token.startswith("pk."):
+        # Um token secreto (sk.) colado por engano nunca pode chegar ao navegador.
+        logger.warning("MAPBOX_TOKEN não é um token público (pk.); ignorado")
+        token = ""
+    return JSONResponse({"mapboxToken": token or None}, headers={"Cache-Control": "no-store"})
 
-    @app.get("/")
-    async def root() -> dict:
-        return {"app": "Fogo-em-Foco API", "docs": "/docs", "build": "web/dist ausente"}
+
+@app.get("/", response_model=None)
+async def root() -> RedirectResponse | dict:
+    # Decisão do autor (DEC-025): a raiz abre em inglês, sem detectar o idioma do navegador.
+    if WEB_DIST.is_dir():
+        return RedirectResponse("/en/")
+    return {"app": "Fogo-em-Foco API", "docs": "/docs", "build": "web/dist ausente"}
+
+
+class SiteFiles(StaticFiles):
+    """Páginas HTML sempre vão inteiras; o resto segue o padrão do Starlette.
+
+    O ETag do Starlette vem só da data e do tamanho do arquivo. Na Vercel a data é a mesma em todo
+    deploy, e o HTML de duas versões costuma ter o mesmo tamanho: o navegador recebia 304 e ficava
+    com a página antiga, que aponta para arquivos que não existem mais.
+    """
+
+    def file_response(
+        self, full_path: PathLike, stat_result: os.stat_result, scope: Scope, status_code: int = 200
+    ) -> Response:
+        if not str(full_path).endswith(".html"):
+            return super().file_response(full_path, stat_result, scope, status_code)
+        # Resposta simples, sem ETag nem Last-Modified: nenhum cache no caminho pode comparar por eles.
+        return HTMLResponse(
+            Path(full_path).read_bytes(), status_code=status_code, headers={"Cache-Control": "no-cache"}
+        )
+
+
+if WEB_DIST.is_dir():
+    app.mount("/", SiteFiles(directory=WEB_DIST, html=True), name="web")

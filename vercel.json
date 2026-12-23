@@ -15,6 +15,10 @@
   ],
   "headers": [
     {
+      "source": "/blue-marble.jpg",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+    },
+    {
       "source": "/(.*)",
       "has": [{ "type": "host", "value": "fogoemfoco.vercel.app" }],
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
