@@ -30,7 +30,7 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 | Frontend: React 19, TypeScript, Vite 8, Mapbox GL JS 3 | `web/` | `npm run build`, `npm run lint`, `npm test` (inside `web/`) |
 | Backend: FastAPI, httpx, Pydantic, psycopg 3, sgp4 | `api/` | `.venv/bin/pytest -q` (inside `api/`; needs no keys and no network) |
 | Container: one image serves site and API | root `Dockerfile` | `docker build -t fogoemfoco . && docker run --rm -p 8000:8000 fogoemfoco`, then `curl -s localhost:8000/api/health` |
-| Vercel: serverless API plus static site, one daily cron | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string; Hobby allows one cron run per day |
+| Vercel: serverless API plus static site, one daily cron | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string; Hobby allows one cron run per day; the function runs in `pdx1`, next to the database |
 
 Run the smallest relevant checks for the change, but always the backend tests and frontend build before opening a PR.
 
@@ -80,6 +80,7 @@ Subagents are reached through Claude Code's Task/Agent tool. The Lead is the mai
 | `PROJECT.md` | Product intent and scope |
 | `ARCHITECTURE.md` | Stack, data flow, API contract, deploy |
 | `DATA-SOURCES.md` | Every outside source: what is used, limits and credits |
+| `optimizations/` | Performance decisions written for the author to study and explain in interviews: problem, measurements, options, choice |
 | `archive/` | V2 (SIPAM, Brazil only) versions of the documents, kept as history |
 | `DECISIONS.md` | Decision log: approved, proposed, superseded |
 | `LEARNING.md` | What the author wants to learn and their role in the flow |
