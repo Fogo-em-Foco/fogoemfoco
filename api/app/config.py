@@ -23,6 +23,11 @@ FIRMS_DEADLINE_SECONDS = 90.0
 FIRMS_MAX_INVALID_SHARE = 0.01
 FIRMS_INVALID_TOLERANCE = 10
 CACHE_TTL_SECONDS = 600
+# Cópia dos dias passados na rede da Vercel, por região. O dia que o job diário ainda pode
+# recalcular, ou que veio direto da FIRMS, vale pouco; o já fechado e guardado, um dia.
+# Vencido o prazo, a cópia ainda serve enquanto a Vercel busca a nova.
+CDN_RECENT_DAY = "public, s-maxage=600, stale-while-revalidate=3600"
+CDN_SETTLED_DAY = "public, s-maxage=86400, stale-while-revalidate=604800"
 # Uma falha vale por pouco tempo: quem esperava não repete a consulta em fila.
 FAILURE_TTL_SECONDS = 30
 

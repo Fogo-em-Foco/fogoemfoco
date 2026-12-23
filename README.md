@@ -27,7 +27,7 @@ A few things worth knowing:
 - The **coordinates are estimates** based on the satellite pixel that recorded the heat.
 - FRP is not a measure of fire severity, risk or size.
 - Today starts at 00:00 UTC (21:00 in GMT-3), so the globe is nearly empty in the first hours of the day.
-- The API response is cached for **10 minutes**, and today's data is refreshed on the page at the same pace.
+- The API response is cached for **10 minutes**, and today's data is refreshed on the page at the same pace. Past days are also kept on Vercel's network: for a day once they are final, for 10 minutes while the daily job may still update them (an expired copy can be shown once while a new one is fetched).
 
 ## How it works
 

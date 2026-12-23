@@ -27,6 +27,8 @@ from starlette.types import Scope
 from .cache import TtlCache
 from .config import (
     CACHE_TTL_SECONDS,
+    CDN_RECENT_DAY,
+    CDN_SETTLED_DAY,
     DEFAULT_HOURS,
     DEV_ORIGINS,
     FAILURE_TTL_SECONDS,
@@ -72,18 +74,21 @@ app.add_middleware(
 )
 
 
-async def _load_day(day: date, *, today: date) -> tuple[list[Detection], int]:
-    """Um dia passado vem do CSV guardado; hoje, ou um dia que falte no banco, da FIRMS."""
+async def _load_day(day: date, *, today: date) -> tuple[list[Detection], int, bool]:
+    """Um dia passado vem do CSV guardado; hoje, ou um dia que falte no banco, da FIRMS.
+
+    O último valor diz se veio do banco e já é definitivo."""
     if day > today:
-        return [], 0  # relógio do visitante adiantado: o dia ainda não começou
+        return [], 0, False  # relógio do visitante adiantado: o dia ainda não começou
     if day == today:
-        return await fetch_world(day=day)
+        return *await fetch_world(day=day), False
     database_failed = False
     try:
         async with open_store() as store:
             stored = await store.raw_day(day)
         if stored is not None:
-            return await asyncio.to_thread(read_stored, stored)
+            raw, settled = stored
+            return *await asyncio.to_thread(read_stored, raw), settled
     except Exception as exc:  # noqa: BLE001 - sem o banco, a FIRMS ainda responde
         database_failed = True
         logger.warning("dia %s: banco indisponível (%s); usando a FIRMS", day, exc.__class__.__name__)
@@ -91,19 +96,26 @@ async def _load_day(day: date, *, today: date) -> tuple[list[Detection], int]:
     if database_failed and not detections:
         # Sem o banco não dá para afirmar que o dia não tem dados: é falha, não vazio.
         raise FirmsError("banco indisponível e a FIRMS não devolveu detecções para o dia")
-    return detections, invalid
+    return detections, invalid, False
 
 
-async def _build(hours: int | None, day: date | None) -> bytes:
+async def _build(hours: int | None, day: date | None) -> tuple[bytes, dict[str, str]]:
+    """O corpo e o cabeçalho da rede da Vercel, que ela consome e não repassa.
+
+    O cabeçalho nasce com o corpo: o "hoje" montado às 23:59 não vira dia passado às 00:01.
+    """
     now = datetime.now(timezone.utc)
+    headers: dict[str, str] = {}
     if day is not None:
-        detections, invalid = await _load_day(day, today=now.date())
+        detections, invalid, settled = await _load_day(day, today=now.date())
+        if day < now.date():
+            headers["Vercel-CDN-Cache-Control"] = CDN_SETTLED_DAY if settled else CDN_RECENT_DAY
     else:
         start = now - timedelta(hours=hours or DEFAULT_HOURS)
         # A FIRMS só filtra por dia UTC: busca os dias que a janela toca e corta aqui.
         detections, invalid = await fetch_world(day=start.date(), day_range=(now.date() - start.date()).days + 1)
         detections = [detection for detection in detections if detection.acquired_at >= start]
-    return await asyncio.to_thread(encode, detections, invalid=invalid, generated_at=now)
+    return await asyncio.to_thread(encode, detections, invalid=invalid, generated_at=now), headers
 
 
 @app.get("/api/health")
@@ -127,11 +139,11 @@ async def focos(
 
     assert state.cache is not None
     try:
-        body = await state.cache.get_or_create(f"{hours}:{day}", lambda: _build(hours, day))
+        body, headers = await state.cache.get_or_create(f"{hours}:{day}", lambda: _build(hours, day))
     except FirmsError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     # Sempre gzip, mesmo sem Accept-Encoding: sem compressão, a Vercel recusaria a resposta.
-    return Response(body, media_type="application/geo+json", headers={"Content-Encoding": "gzip"})
+    return Response(body, media_type="application/geo+json", headers={"Content-Encoding": "gzip"} | headers)
 
 
 def _parse_day(value: str) -> date:

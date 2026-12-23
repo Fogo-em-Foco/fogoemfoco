@@ -194,13 +194,13 @@ CSV = {
 }
 
 
-def use_store(monkeypatch: pytest.MonkeyPatch, raw: dict[str, bytes] | None, *, broken: bool = False) -> list:
+def use_store(monkeypatch: pytest.MonkeyPatch, raw: dict[str, bytes] | None, *, broken: bool = False, settled: bool = True) -> list:
     asked: list = []
 
     class Store:
         async def raw_day(self, day):
             asked.append(day)
-            return raw
+            return raw and (raw, settled)
 
     @asynccontextmanager
     async def fake_open():
@@ -298,3 +298,51 @@ def test_a_visitor_clock_slightly_ahead_opens_an_empty_new_day(
     assert (answered, calls) == (status, [])
     if status == 200:
         assert body["meta"]["total"] == 0
+
+
+@pytest.mark.parametrize(
+    ("age", "in_database", "settled", "seconds"),
+    [(0, True, True, None), (1, True, False, 600), (10, True, False, 600), (10, True, True, 86400), (10, False, False, 600)],
+)
+def test_only_settled_stored_days_stay_long_in_the_cdn(
+    monkeypatch: pytest.MonkeyPatch, age: int, in_database: bool, settled: bool, seconds: int | None
+) -> None:
+    use_fetch(monkeypatch, sample())
+    stored = {source: gzip.compress(text.encode()) for source, text in CSV.items()}
+    use_store(monkeypatch, stored if in_database else None, settled=settled)
+    params = {"date": (today() - timedelta(days=age)).isoformat()}
+    with TestClient(main_module.app) as client:
+        # A segunda resposta sai da memória do servidor e leva o mesmo cabeçalho.
+        answers = [client.get("/api/focos", params=params).headers.get("Vercel-CDN-Cache-Control") for _ in range(2)]
+    assert answers[0] == answers[1]
+    assert (answers[0] is None) if seconds is None else (f"s-maxage={seconds}," in answers[0])
+
+
+def test_today_built_before_midnight_stays_out_of_the_cdn_after_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    day = today()
+    clock = {"now": datetime(day.year, day.month, day.day, 23, 59, tzinfo=timezone.utc)}
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock["now"]
+
+    calls = use_fetch(monkeypatch, sample())
+    monkeypatch.setattr(main_module, "datetime", Clock)
+    with TestClient(main_module.app) as client:
+        client.get("/api/focos", params={"date": day.isoformat()})
+        clock["now"] += timedelta(minutes=2)
+        after = client.get("/api/focos", params={"date": day.isoformat()})
+    assert len(calls) == 1
+    assert "Vercel-CDN-Cache-Control" not in after.headers
+
+
+def test_failures_and_rolling_windows_never_reach_the_cdn(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_fetch(monkeypatch, [])
+    use_store(monkeypatch, None, broken=True)
+    with TestClient(main_module.app) as client:
+        failed = client.get("/api/focos", params={"date": (today() - timedelta(days=9)).isoformat()})
+        rolling = client.get("/api/focos")
+    assert failed.status_code == 503
+    assert "Vercel-CDN-Cache-Control" not in failed.headers
+    assert "Vercel-CDN-Cache-Control" not in rolling.headers
