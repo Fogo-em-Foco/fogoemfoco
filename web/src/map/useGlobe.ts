@@ -20,6 +20,7 @@ export function useGlobe(
   containerRef: RefObject<HTMLDivElement | null>,
   hotspots: Hotspot[] | null,
   language: Language,
+  coveredLeft: number,
   onSelect: (spot: Hotspot) => void,
 ): GlobeStatus {
   const [status, setStatus] = useState<GlobeStatus>('loading')
@@ -27,12 +28,13 @@ export function useGlobe(
   // O mapa lê os valores mais recentes ao terminar de carregar, mesmo que cheguem antes dele.
   const hotspotsRef = useRef<Hotspot[]>([])
   const languageRef = useRef(language)
+  const coveredLeftRef = useRef(coveredLeft)
   const moduleRef = useRef<typeof import('./globe') | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
     let timer: number | undefined
-    // O Mapbox só acompanha a janela; abrir ou fechar a sidebar muda apenas o contêiner.
+    // O Mapbox só acompanha a janela; o contêiner pode mudar sem ela.
     const resizer = new ResizeObserver(() => mapRef.current?.resize())
 
     function discard() {
@@ -62,6 +64,7 @@ export function useGlobe(
           token,
           language: languageRef.current,
           getHotspots: () => hotspotsRef.current,
+          coveredLeft: coveredLeftRef.current,
           onSelect,
           onReady: () => {
             window.clearTimeout(timer)
@@ -98,6 +101,12 @@ export function useGlobe(
     languageRef.current = language
     if (mapRef.current) moduleRef.current?.setGlobeLanguage(mapRef.current, language)
   }, [language])
+
+  useEffect(() => {
+    if (coveredLeftRef.current === coveredLeft) return
+    coveredLeftRef.current = coveredLeft
+    if (mapRef.current) moduleRef.current?.setCoveredLeft(mapRef.current, coveredLeft)
+  }, [coveredLeft])
 
   return status
 }

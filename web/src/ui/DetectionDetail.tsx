@@ -14,7 +14,13 @@ export function DetectionDetail({ spot, onClose }: { spot: Hotspot; onClose: () 
   useEffect(() => {
     const previous = document.activeElement
     return () => {
-      if (previous instanceof HTMLElement) previous.focus()
+      if (!(previous instanceof HTMLElement)) return
+      // O botão da sidebar pode ter sumido enquanto o cartão estava aberto: vale o que ficou no lugar.
+      const visible = (element: Element) => getComputedStyle(element).visibility !== 'hidden'
+      const target = visible(previous)
+        ? previous
+        : [...document.querySelectorAll<HTMLElement>('[aria-controls="sidebar"]')].find(visible)
+      target?.focus()
     }
   }, [])
   useEffect(() => titleRef.current?.focus(), [spot])

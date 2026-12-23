@@ -10,12 +10,37 @@ const INITIAL_CENTER: [number, number] = [-20, 5]
 const INITIAL_ZOOM = { wide: 1.6, narrow: 0.7 }
 const NARROW_PX = 600
 
-// Imagem fixa da NASA (Blue Marble, dezembro de 2004), já na projeção do mapa e servida pelo
-// próprio site: nenhuma imagem de satélite é pedida ao Mapbox. Não mostra a Terra de hoje.
+// De longe: Blue Marble (dezembro de 2004), servida pelo próprio site e já na projeção do mapa.
 const EARTH_IMAGE = '/blue-marble.jpg'
 const EARTH_CREDIT_URL =
   'https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry'
 const MERCATOR_LIMIT = 85.0511
+
+// De perto: mosaico Landsat de 30 m da NASA (dezembro de 1999 a novembro de 2000), em pedaços
+// fixos. A data vai na URL: não é imagem ao vivo nem mostra a Terra de hoje.
+const CLOSE_TILES =
+  'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Landsat_WELD_CorrectedReflectance_TrueColor_Global_Annual/default/1999-12-01/GoogleMapsCompatible_Level12/{z}/{y}/{x}.jpeg'
+const CLOSE_CREDIT_URL = 'https://nasa-gibs.github.io/gibs-api-docs/'
+// Abaixo do primeiro zoom nada é pedido à NASA; no segundo, a imagem de perto já cobre a outra.
+const CLOSE_FROM_ZOOM = 3.5
+const CLOSE_FULL_ZOOM = 5
+const MAX_ZOOM = 13
+// Mais escuras que o original: a faixa amarela de FRP sumia sobre areia e cidade.
+const IMAGE_BRIGHTNESS = 0.65
+
+// Precisão de ~40 m no equador, bem abaixo do pixel de 375 m do satélite.
+const POINT_TILES_MAX_ZOOM = 7
+
+// Zoom de cidade: ao clicar numa detecção, o globo chega pelo menos até aqui.
+const SPOT_ZOOM = 9
+const FLIGHT_MS = 2200
+// Largura do cartão de detalhe com as margens, e o espaço mínimo para o ponto caber ao lado dele.
+const DETAIL_PX = 356
+const BESIDE_DETAIL_PX = 600
+
+// A mesma duração e curva da sidebar no CSS (--panel-motion).
+const PANEL_MS = 360
+const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t))
 
 const creditLink = (url: string, name: string) =>
   `<a href="${url}" target="_blank" rel="noopener noreferrer">${name}</a>`
@@ -31,23 +56,49 @@ function addEarthImage(map: MapboxMap) {
       [-180, -MERCATOR_LIMIT],
     ],
   })
+  map.addSource('earth-close', {
+    type: 'raster',
+    tiles: [CLOSE_TILES],
+    tileSize: 256,
+    maxzoom: 12,
+    // Sem a Antártida, que o mosaico não cobre: lá continua a Blue Marble.
+    bounds: [-180, -60, 180, 83],
+    attribution: creditLink(CLOSE_CREDIT_URL, 'NASA GIBS, Landsat 2000'),
+  })
   // Acima das cores de terra e água do mapa, abaixo de ruas, fronteiras e nomes.
   const layers = map.getStyle()?.layers ?? []
-  const firstOverlay = layers.find(({ id }) => /^(tunnel|road|admin)-/.test(id))
+  const firstOverlay = layers.find(({ id }) => /^(tunnel|road|admin)-/.test(id))?.id
+  const fadeIn: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], CLOSE_FROM_ZOOM, 0, CLOSE_FULL_ZOOM, 1]
   map.addLayer(
     {
       id: 'earth',
       type: 'raster',
       source: 'earth',
-      paint: {
-        // De perto a imagem fica borrada: ela some aos poucos e dá lugar ao mapa escuro.
-        'raster-opacity': ['interpolate', ['linear'], ['zoom'], 5, 1, 7.5, 0],
-        // Um pouco mais escura: a faixa amarela de FRP sumia sobre a areia do Saara.
-        'raster-brightness-max': 0.65,
-        'raster-fade-duration': 0,
-      },
+      paint: { 'raster-brightness-max': IMAGE_BRIGHTNESS, 'raster-fade-duration': 0 },
     },
-    firstOverlay?.id,
+    firstOverlay,
+  )
+  map.addLayer(
+    {
+      id: 'earth-close',
+      type: 'raster',
+      source: 'earth-close',
+      minzoom: CLOSE_FROM_ZOOM,
+      paint: { 'raster-brightness-max': IMAGE_BRIGHTNESS, 'raster-opacity': fadeIn },
+    },
+    firstOverlay,
+  )
+  // O mosaico é preto em mar aberto e termina em degraus na costa: a água do mapa os cobre.
+  map.addLayer(
+    {
+      id: 'earth-water',
+      type: 'fill',
+      source: 'composite',
+      'source-layer': 'water',
+      minzoom: CLOSE_FROM_ZOOM,
+      paint: { 'fill-color': '#0b1f42', 'fill-opacity': fadeIn },
+    },
+    firstOverlay,
   )
   // Os cinzas do mapa escuro somem sobre a imagem: nomes e fronteiras ficam claros.
   for (const { id, type } of layers) {
@@ -55,11 +106,26 @@ function addEarthImage(map: MapboxMap) {
       map.setPaintProperty(id, 'text-color', '#f4f6fa')
       map.setPaintProperty(id, 'text-halo-color', 'rgba(5, 7, 13, 0.75)')
       map.setPaintProperty(id, 'text-halo-width', 1.2)
+      if (id === 'state-label') map.setPaintProperty(id, 'text-opacity', 0.95)
+    } else if (type === 'line' && /^(tunnel|road|bridge)-/.test(id)) {
+      map.setPaintProperty(id, 'line-color', 'rgba(255, 255, 255, 0.4)')
     } else if (id.startsWith('admin-')) {
       map.setPaintProperty(id, 'line-color', id.endsWith('-bg') ? 'rgba(5, 7, 13, 0.4)' : 'rgba(255, 255, 255, 0.55)')
     }
   }
 }
+
+// De perto os pontos dobram de tamanho, todos na mesma proporção: a legenda continua valendo.
+const POINT_RADIUS = FRP_RADIUS_EXPRESSION as unknown as ExpressionSpecification
+const pointRadius = (scale: number): ExpressionSpecification => [
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  5,
+  ['*', POINT_RADIUS, scale],
+  10,
+  ['*', POINT_RADIUS, scale * 2],
+]
 
 function toFeatureCollection(hotspots: Hotspot[]): FeatureCollection<Point> {
   return { type: 'FeatureCollection', features: hotspots }
@@ -70,6 +136,8 @@ type GlobeOptions = {
   token: string
   language: Language
   getHotspots: () => Hotspot[]
+  /** Pixels que a sidebar cobre à esquerda. */
+  coveredLeft: number
   onSelect: (spot: Hotspot) => void
   onReady: () => void
   onFailure: () => void
@@ -91,10 +159,14 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
     center: INITIAL_CENTER,
     zoom: options.container.clientWidth < NARROW_PX ? INITIAL_ZOOM.narrow : INITIAL_ZOOM.wide,
     minZoom: 0.4,
-    maxZoom: 10,
+    maxZoom: MAX_ZOOM,
     pitchWithRotate: false,
     performanceMetricsCollection: false,
   })
+
+  coveredLeft.set(map, options.coveredLeft)
+  map.setPadding({ left: options.coveredLeft })
+  keepCoveredLeft(map)
 
   let styleLoaded = false
   map.on('error', (event) => {
@@ -123,6 +195,8 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       type: 'geojson',
       data: toFeatureCollection(getHotspots()),
       generateId: true,
+      // Acima deste zoom os blocos de pontos são reaproveitados: no voo eles sumiam até ser refeitos.
+      maxzoom: POINT_TILES_MAX_ZOOM,
       // O crédito da fonte fica junto dos créditos do mapa, mesmo com o painel fechado.
       attribution: `${creditLink('https://firms.modaps.eosdis.nasa.gov/', 'NASA FIRMS')} | ${creditLink(EARTH_CREDIT_URL, 'NASA Blue Marble')}`,
     })
@@ -133,7 +207,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       source: 'hotspots',
       paint: {
         'circle-color': FRP_COLOR_EXPRESSION as unknown as ExpressionSpecification,
-        'circle-radius': ['*', FRP_RADIUS_EXPRESSION as unknown as ExpressionSpecification, 2.2],
+        'circle-radius': pointRadius(2.2),
         'circle-opacity': 0.2,
         'circle-blur': 1,
       },
@@ -144,7 +218,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       source: 'hotspots',
       paint: {
         'circle-color': FRP_COLOR_EXPRESSION as unknown as ExpressionSpecification,
-        'circle-radius': FRP_RADIUS_EXPRESSION as unknown as ExpressionSpecification,
+        'circle-radius': pointRadius(1),
         'circle-opacity': 0.88,
         // Contorno escuro: o branco se somava nas áreas densas e apagava a cor da faixa de FRP.
         'circle-stroke-color': '#2a0f05',
@@ -168,6 +242,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       spot.properties.satellite === feature.properties.satellite
     ) {
       options.onSelect(spot)
+      flyToSpot(map, spot)
     }
   })
   map.on('mouseenter', 'hotspots-core', () => {
@@ -178,6 +253,55 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
   })
 
   return map
+}
+
+// Quanto a sidebar cobre de cada mapa, mesmo que o deslize até lá ainda não tenha terminado.
+const coveredLeft = new WeakMap<MapboxMap, number>()
+
+function slideToCoveredLeft(map: MapboxMap) {
+  map.easeTo({ padding: { left: coveredLeft.get(map) ?? 0 }, duration: PANEL_MS, easing: easeInOut })
+}
+
+/** Zoom, arraste ou voo cancelam o deslize no meio: quando o mapa para, ele é retomado. */
+function keepCoveredLeft(map: MapboxMap) {
+  let timer: number | undefined
+  map.on('moveend', () => {
+    // Um voo novo também dispara moveend ao interromper o movimento anterior: só vale parado de fato.
+    window.clearTimeout(timer)
+    timer = window.setTimeout(() => {
+      const off = Math.abs((map.getPadding().left ?? 0) - (coveredLeft.get(map) ?? 0))
+      if (off > 0.5 && !map.isMoving()) slideToCoveredLeft(map)
+    })
+  })
+  map.on('remove', () => window.clearTimeout(timer))
+}
+
+/** Aproxima até a detecção, sem afastar quem já está mais perto, e a deixa fora do cartão de detalhe. */
+function flyToSpot(map: MapboxMap, spot: Hotspot) {
+  const { clientWidth, clientHeight } = map.getContainer()
+  const left = coveredLeft.get(map) ?? 0
+  const offset: [number, number] =
+    clientWidth - left >= BESIDE_DETAIL_PX
+      ? [-DETAIL_PX / 2, 0]
+      : // Sem espaço ao lado: o cartão fica embaixo no celular e em cima na janela estreita.
+        [0, clientHeight * (left > 0 ? 0.25 : -0.2)]
+  const camera = {
+    center: spot.geometry.coordinates as [number, number],
+    zoom: Math.max(map.getZoom(), SPOT_ZOOM),
+    padding: { left },
+    offset,
+    duration: FLIGHT_MS,
+  }
+  // Com movimento reduzido os dois viram um salto, mas o de flyTo ignoraria o offset.
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) map.easeTo(camera)
+  else map.flyTo(camera)
+}
+
+/** Desloca o centro do globo com a sidebar. O mapa não muda de tamanho: nada é redesenhado do zero. */
+export function setCoveredLeft(map: MapboxMap, left: number) {
+  coveredLeft.set(map, left)
+  // Durante um voo, espera: keepCoveredLeft desloca o globo quando ele terminar.
+  if (!map.isZooming()) slideToCoveredLeft(map)
 }
 
 export function updateHotspots(map: MapboxMap, hotspots: Hotspot[]) {

@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import { useEffect, useRef, type MouseEvent } from 'react'
 import type { DataState } from '../data/useHotspots'
 import { pathFor, useLanguage } from '../i18n/language'
 import type { Language } from '../i18n/strings'
@@ -60,37 +60,72 @@ function SocialLink({ href, label, icon, name }: { href: string; label: string; 
 
 type SidebarProps = { data: DataState; hours: number; open: boolean; onToggle: () => void }
 
-/** Topo, corpo e rodapé. Fechada, vira um cartão com o nome, o total e qualquer aviso. */
+/** O painel completo e o cartão que fica no lugar dele quando fechado: nome, total e avisos.
+    Os dois existem sempre, para a troca deslizar; o que não vale fica com visibility: hidden,
+    fora do teclado e do leitor de tela. */
 export function Sidebar({ data, hours, open, onToggle }: SidebarProps) {
   const { t } = useLanguage()
+  const openRef = useRef<HTMLButtonElement>(null)
+  const closeRef = useRef<HTMLButtonElement>(null)
+  const toggledRef = useRef(false)
+
+  function toggle() {
+    toggledRef.current = true
+    onToggle()
+  }
+
+  // O botão clicado some: o foco passa para o que ficou no lugar dele.
+  useEffect(() => {
+    if (!toggledRef.current) return
+    toggledRef.current = false
+    const button = open ? closeRef.current : openRef.current
+    button?.focus({ preventScroll: true })
+  }, [open])
+
   return (
-    <aside className={open ? 'sidebar' : 'sidebar sidebar-closed'}>
-      <div className="sidebar-top">
-        <header className="sidebar-header">
+    <>
+      <aside className={open ? 'card card-hidden' : 'card'}>
+        <header className="card-header">
           <h1 className="brand">FOGO EM FOCO</h1>
           <button
             type="button"
+            ref={openRef}
             className="icon-button"
-            aria-expanded={open}
-            aria-controls="sidebar-content"
-            aria-label={open ? t.closePanel : t.openPanel}
-            onClick={onToggle}
+            aria-expanded={false}
+            aria-controls="sidebar"
+            aria-label={t.openPanel}
+            onClick={toggle}
           >
-            {open ? '✕' : '☰'}
+            ☰
           </button>
         </header>
-        {open && (
-          <p className="small description">
-            {t.description} ·{' '}
-            <a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">
-              NASA FIRMS
-            </a>
-          </p>
-        )}
         <DataStatus data={data} hours={hours} />
-      </div>
+      </aside>
 
-      <div id="sidebar-content" className="sidebar-content" hidden={!open}>
+      <aside id="sidebar" className={open ? 'sidebar' : 'sidebar sidebar-hidden'}>
+        <div className="sidebar-top">
+          <header className="sidebar-header">
+            <h1 className="brand">FOGO EM FOCO</h1>
+            <p className="small description">
+              {t.description} ·{' '}
+              <a href="https://firms.modaps.eosdis.nasa.gov/" target="_blank" rel="noopener noreferrer">
+                NASA FIRMS
+              </a>
+            </p>
+            <button
+              type="button"
+              ref={closeRef}
+              className="icon-button"
+              aria-expanded={true}
+              aria-controls="sidebar"
+              aria-label={t.closePanel}
+              onClick={toggle}
+            >
+              ✕
+            </button>
+          </header>
+          <DataStatus data={data} hours={hours} />
+        </div>
         <div className="sidebar-body">
           <Legend />
           {data.status === 'ready' && <DataFact hotspots={data.hotspots} hours={hours} />}
@@ -114,7 +149,7 @@ export function Sidebar({ data, hours, open, onToggle }: SidebarProps) {
           </div>
           <p className="small">{t.disclaimer}</p>
         </footer>
-      </div>
-    </aside>
+      </aside>
+    </>
   )
 }

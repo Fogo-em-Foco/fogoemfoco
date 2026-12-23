@@ -10,8 +10,17 @@ const { maps } = vi.hoisted(() => ({ maps: [] as FakeMap[] }))
 
 type Handler = (event: unknown) => void
 type FakeMap = {
-  layers: { id: string; type: string; paint: Record<string, unknown> }[]
-  emit: (type: string, event?: unknown) => void; removed: boolean; setData: ReturnType<typeof vi.fn> }
+  layers: { id: string; type: string; minzoom?: number; paint: Record<string, unknown> }[]
+  emit: (type: string, event?: unknown) => void
+  removed: boolean
+  padding: { left: number }
+  zoom: number
+  zooming: boolean
+  interrupt: boolean
+  easeTo: ReturnType<typeof vi.fn>
+  setData: ReturnType<typeof vi.fn>
+  flyTo: ReturnType<typeof vi.fn>
+}
 
 vi.mock('mapbox-gl', () => {
   class FakeMapbox {
@@ -26,6 +35,11 @@ vi.mock('mapbox-gl', () => {
       { id: 'country-label', type: 'symbol', paint: {} },
     ]
     setData = vi.fn()
+    flyTo = vi.fn()
+    padding = { left: 0 }
+    zoom = 1.6
+    zooming = false
+    interrupt = false
     container: HTMLElement
     constructor(options: { container: HTMLElement; locale: Record<string, string> }) {
       this.container = options.container
@@ -61,6 +75,25 @@ vi.mock('mapbox-gl', () => {
       this.removed = true
     }
     setFog() {}
+    setPadding(padding: { left: number }) {
+      this.padding = padding
+    }
+    getPadding() {
+      return this.padding
+    }
+    getZoom() {
+      return this.zoom
+    }
+    isZooming() {
+      return this.zooming
+    }
+    isMoving() {
+      return this.zooming
+    }
+    easeTo = vi.fn(({ padding }: { padding: { left: number } }) => {
+      // Interrompido: parou no meio do caminho.
+      this.padding = this.interrupt ? { left: 168 } : padding
+    })
     addSource() {}
     addLayer(layer: FakeMap['layers'][number], before?: string) {
       const index = this.layers.findIndex(({ id }) => id === before)
@@ -81,12 +114,13 @@ vi.mock('mapbox-gl', () => {
 const REFRESH_MS = 10 * 60_000
 let root: Root
 let requests: string[]
+let features: unknown[]
 
 function respond(url: string) {
   requests.push(url)
   const body = url.includes('/api/config')
     ? { mapboxToken: 'pk.test' }
-    : { type: 'FeatureCollection', meta: { lastDetectionAt: null, total: 0, invalid: 0 }, features: [] }
+    : { type: 'FeatureCollection', meta: { lastDetectionAt: null, total: 0, invalid: 0 }, features }
   return Promise.resolve(new Response(JSON.stringify(body)))
 }
 
@@ -132,6 +166,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   maps.length = 0
   requests = []
+  features = []
 })
 
 afterEach(async () => {
@@ -157,8 +192,13 @@ test('one map for the whole visit: languages, back, side panel and new data', as
     window.history.replaceState(null, '', '/pt/')
     window.dispatchEvent(new PopStateEvent('popstate'))
   })
+  expect(maps[0].padding.left).toBeGreaterThan(0)
   await click('.sidebar .icon-button')
-  await click('.sidebar .icon-button')
+  expect(maps[0].padding.left).toBe(0)
+  expect(document.activeElement).toBe(document.querySelector('.card .icon-button'))
+  await click('.card .icon-button')
+  expect(maps[0].padding.left).toBeGreaterThan(0)
+  expect(document.activeElement).toBe(document.querySelector('.sidebar .icon-button'))
   expect(requests.filter((url) => url.includes('/api/focos'))).toHaveLength(dataRequests)
 
   maps[0].setData.mockClear()
@@ -202,12 +242,14 @@ test('a page opened in Portuguese creates the map with Portuguese labels', async
   expect(label('.mapboxgl-ctrl-logo')).toBe('Página inicial do Mapbox')
 })
 
-test('the Earth image covers the map colors but not roads, borders, names or detections', async () => {
+test('the Earth images cover the map colors but not roads, borders, names or detections', async () => {
   await open('/en/')
   await act(async () => maps[0].emit('style.load'))
   expect(maps[0].layers.map(({ id }) => id)).toEqual([
     'water',
     'earth',
+    'earth-close',
+    'earth-water',
     'road-simple',
     'admin-0-boundary',
     'country-label',
@@ -215,6 +257,98 @@ test('the Earth image covers the map colors but not roads, borders, names or det
     'hotspots-core',
   ])
   const paint = (id: string) => maps[0].layers.find((layer) => layer.id === id)!.paint
+  // De longe, nada é pedido à NASA: só a imagem servida pelo site.
+  expect(maps[0].layers.find(({ id }) => id === 'earth-close')?.minzoom).toBeGreaterThan(3)
   expect(paint('country-label')['text-color']).toBe('#f4f6fa')
   expect(paint('admin-0-boundary')['line-color']).toBe('rgba(255, 255, 255, 0.55)')
+})
+
+const spot = {
+  type: 'Feature',
+  geometry: { type: 'Point', coordinates: [-56.1, -15.6] },
+  properties: { frp: 12, frpBand: 1, satellite: 'N20', dayNight: 'D', confidence: 'n', acquiredAt: '2026-12-22T17:00:00Z' },
+}
+
+test('choosing a detection opens its details and flies there, never farther away', async () => {
+  features = [spot]
+  await open('/en/')
+  const clickSpot = () =>
+    act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  await clickSpot()
+  expect(document.querySelector('.detail')).not.toBeNull()
+  expect(maps[0].flyTo).toHaveBeenCalledTimes(1)
+  expect(maps[0].flyTo.mock.calls[0][0]).toMatchObject({ center: [-56.1, -15.6], zoom: 9 })
+
+  await click('.detail .icon-button')
+  expect(document.querySelector('.detail')).toBeNull()
+  expect(maps[0].flyTo).toHaveBeenCalledTimes(1)
+
+  maps[0].zoom = 12
+  await clickSpot()
+  expect(maps[0].flyTo.mock.calls[1][0].zoom).toBe(12)
+})
+
+test('each fact stays for ten seconds while the bar loses one part per second', async () => {
+  features = [spot]
+  await open('/pt/')
+  const state = () => [
+    document.querySelector('.facts-position')?.textContent,
+    document.querySelectorAll('.facts-timer .spent').length,
+  ]
+  expect(state()).toEqual(['1 de 9', 0])
+  await act(async () => vi.advanceTimersByTimeAsync(9000))
+  expect(state()).toEqual(['1 de 9', 9])
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  expect(state()).toEqual(['2 de 9', 0])
+  expect(document.querySelectorAll('.fact:not(.fact-hidden)')).toHaveLength(1)
+  expect(document.querySelector('.facts')?.textContent).toContain('pelos 1.440 minutos das últimas 24 horas')
+  await click('.languages a[lang="en"]')
+  expect(document.querySelector('.facts')?.textContent).toContain('by the 1,440 minutes of the last 24 hours')
+})
+
+test('the globe ends up centered when a zoom or a flight interrupts the panel motion', async () => {
+  await open('/en/')
+  const stop = async () => {
+    await act(async () => maps[0].emit('moveend'))
+    await settle()
+  }
+  maps[0].interrupt = true
+  await click('.sidebar .icon-button')
+  expect(maps[0].padding.left).toBe(168)
+  maps[0].interrupt = false
+  // Ainda em movimento: nada recomeça.
+  maps[0].zooming = true
+  await stop()
+  expect(maps[0].padding.left).toBe(168)
+  maps[0].zooming = false
+  await stop()
+  expect(maps[0].padding.left).toBe(0)
+
+  // Aberta no meio de um voo: só desloca quando ele termina, uma vez.
+  maps[0].zooming = true
+  await click('.card .icon-button')
+  expect(maps[0].padding.left).toBe(0)
+  maps[0].zooming = false
+  await stop()
+  expect(maps[0].padding.left).toBeGreaterThan(0)
+  const slides = maps[0].easeTo.mock.calls.length
+  await stop()
+  expect(maps[0].easeTo).toHaveBeenCalledTimes(slides)
+})
+
+test('with reduced motion the jump still keeps the detection clear of the details', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('reduced-motion'),
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  features = [spot]
+  await open('/en/')
+  Object.defineProperty(document.querySelector('.globe'), 'clientWidth', { value: 1440 })
+  await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  expect(maps[0].flyTo).not.toHaveBeenCalled()
+  const camera = maps[0].easeTo.mock.calls[0][0]
+  expect(camera).toMatchObject({ center: [-56.1, -15.6], zoom: 9 })
+  // O cartão fica à direita: o ponto para à esquerda do centro.
+  expect(camera.offset[0]).toBeLessThan(0)
 })

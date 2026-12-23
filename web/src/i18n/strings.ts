@@ -55,9 +55,10 @@ const en = {
     text: 'detections are in the strongest band',
     note: `These are the dark red dots in the legend, from ${limit}\u00a0MW up.`,
   }),
-  factPerMinute: (hours: number) => ({
+  factPosition: (position: number, total: number) => `${position} of ${total}`,
+  factPerMinute: (minutes: string, hours: number) => ({
     text: 'detections per minute, on average',
-    note: `This is the total divided by ${hours} hours. In practice they arrive in groups, as the satellites pass over.`,
+    note: `This is the total divided by the ${minutes} minutes of the last ${hours} hours. In practice they arrive in groups, as the satellites pass over.`,
   }),
   factSatellites: (n21: string) => ({
     text: 'detections came from the NOAA-20 satellite',
@@ -147,9 +148,10 @@ const pt: Strings = {
     text: 'detecções estão na faixa mais forte',
     note: `São os pontos vermelho-escuros da legenda, a partir de ${limit}\u00a0MW.`,
   }),
-  factPerMinute: (hours) => ({
+  factPosition: (position, total) => `${position} de ${total}`,
+  factPerMinute: (minutes, hours) => ({
     text: 'detecções por minuto, em média',
-    note: `É o total dividido por ${hours} horas. Na prática, elas chegam em grupos, quando os satélites passam.`,
+    note: `É o total dividido pelos ${minutes} minutos das últimas ${hours} horas. Na prática, elas chegam em grupos, quando os satélites passam.`,
   }),
   factSatellites: (n21) => ({
     text: 'detecções vieram do satélite NOAA-20',

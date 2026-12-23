@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import './styles.css'
 import type { Hotspot } from './data/types'
 import { useHotspots } from './data/useHotspots'
@@ -9,6 +9,8 @@ import { Sidebar } from './ui/Sidebar'
 import { COMPACT_QUERY, useMediaQuery } from './ui/useMediaQuery'
 
 const WINDOW_HOURS = 24
+// A descrição em português cabe numa linha e o ✕ fica com 20 px de cada lado.
+const SIDEBAR_PX = 400
 
 function App() {
   const { language, t } = useLanguage()
@@ -29,7 +31,7 @@ function App() {
   const data = useHotspots(WINDOW_HOURS)
   const containerRef = useRef<HTMLDivElement>(null)
   // Só os pontos importam para o mapa: uma falha de atualização não os redesenha.
-  const globe = useGlobe(containerRef, data.status === 'ready' ? data.hotspots : null, language, select)
+  const globe = useGlobe(containerRef, data.status === 'ready' ? data.hotspots : null, language, open && !compact ? SIDEBAR_PX : 0, select)
 
   const totals = compact ? t.totalsInPanel : t.totalsBeside
   const message = {
@@ -40,7 +42,7 @@ function App() {
   }[globe]
 
   return (
-    <div className={open ? 'app app-open' : 'app'}>
+    <div className={open ? 'app app-open' : 'app'} style={{ '--sidebar': `${SIDEBAR_PX}px` } as CSSProperties}>
       <Sidebar data={data} hours={WINDOW_HOURS} open={open} onToggle={() => setChoice(!open)} />
       <main className="stage">
         <div className="globe" ref={containerRef} role="region" aria-label={t.globeLabel} />
