@@ -12,9 +12,9 @@ export function Clocks() {
   }, [])
 
   return (
-    <section>
+    <section className="clocks">
       <h2 className="block-title">{t.clocksTitle}</h2>
-      <p className="clocks">
+      <p>
         {CLOCKS.map(({ label, format }) => (
           <span key={label}>
             {label} <strong>{format.format(now)}</strong>

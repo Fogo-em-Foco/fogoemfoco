@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchHotspots } from './api'
 import type { HotspotsMeta, Hotspot } from './types'
 
@@ -7,67 +7,68 @@ export type DataState =
   // receivedAt: quando chegou a última resposta boa. refreshFailed: a última atualização
   // em segundo plano falhou e os dados na tela são os dessa resposta anterior.
   | { status: 'ready'; meta: HotspotsMeta; hotspots: Hotspot[]; receivedAt: number; refreshFailed: boolean }
-  | { status: 'error'; message: string }
+  | { status: 'error' }
 
+const LOADING: DataState = { status: 'loading' }
 const REFRESH_INTERVAL_MS = 10 * 60 * 1000
 
-export function useHotspots(
-  hours: number,
-  nonce = 0,
-  refreshMs = REFRESH_INTERVAL_MS,
-): DataState {
-  const [state, setState] = useState<DataState>({ status: 'loading' })
+/** Detecções de um dia UTC; ``null`` não pede nada. Só hoje se atualiza sozinho. */
+export function useHotspots(day: string | null, isToday: boolean): { data: DataState; retry: () => void } {
+  const [loaded, setLoaded] = useState<{ day: string | null; state: DataState }>({ day, state: LOADING })
+  const reloadRef = useRef<() => void>(() => {})
 
   useEffect(() => {
+    if (!day) return
     let controller = new AbortController()
-    let timer: number | undefined
-    let cancelled = false
+    let failed = false
 
-    async function load(initial: boolean) {
+    async function load(background: boolean) {
       controller.abort()
       controller = new AbortController()
       const { signal } = controller
-
-      if (initial) setState({ status: 'loading' })
-
+      if (!background) setLoaded({ day, state: LOADING })
       try {
-        const response = await fetchHotspots({ hours, signal })
-        if (cancelled || signal.aborted) return
-        setState({
-          status: 'ready',
-          meta: response.meta,
-          hotspots: response.features,
-          receivedAt: Date.now(),
-          refreshFailed: false,
+        const response = await fetchHotspots({ date: day!, signal })
+        if (signal.aborted) return
+        failed = false
+        setLoaded({
+          day,
+          state: {
+            status: 'ready',
+            meta: response.meta,
+            hotspots: response.features,
+            receivedAt: Date.now(),
+            refreshFailed: false,
+          },
         })
       } catch (error: unknown) {
-        if (cancelled || signal.aborted) return
+        if (signal.aborted) return
         // A mensagem crua ("Failed to fetch", detalhe da API) fica só no console.
         console.warn('Falha ao carregar detecções:', error)
+        failed = true
         // Numa atualização em segundo plano, mantém os dados anteriores na tela e marca a falha.
-        setState((previous) => {
-          if (!initial && previous.status === 'ready') {
-            return previous.refreshFailed ? previous : { ...previous, refreshFailed: true }
-          }
-          return {
-            status: 'error',
-            message: error instanceof Error ? error.message : 'falha ao carregar',
-          }
-        })
+        setLoaded((previous) =>
+          background && previous.day === day && previous.state.status === 'ready'
+            ? { day, state: { ...previous.state, refreshFailed: true } }
+            : { day, state: { status: 'error' } },
+        )
       }
     }
 
-    void load(true)
-    timer = window.setInterval(() => {
-      void load(false)
-    }, refreshMs)
+    void load(false)
+    reloadRef.current = () => void load(false)
+    // Um dia passado não muda: só se tenta de novo se ele falhou.
+    const timer = window.setInterval(() => {
+      if (isToday || failed) void load(true)
+    }, REFRESH_INTERVAL_MS)
 
     return () => {
-      cancelled = true
       window.clearInterval(timer)
       controller.abort()
     }
-  }, [hours, nonce, refreshMs])
+  }, [day, isToday])
 
-  return state
+  const retry = useCallback(() => reloadRef.current(), [])
+  // Na troca de dia, os dados do dia anterior nunca aparecem com a data nova.
+  return { data: loaded.day === day ? loaded.state : LOADING, retry }
 }

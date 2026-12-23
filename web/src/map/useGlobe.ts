@@ -8,6 +8,7 @@ export type GlobeStatus = 'loading' | 'ready' | 'unavailable' | 'unsupported'
 
 // Rede parada não dispara erro: depois disto a mensagem aparece, e some se o globo carregar.
 const SLOW_LOAD_MS = 30_000
+const NO_HOTSPOTS: Hotspot[] = []
 
 function hasWebGl2(): boolean {
   const context = document.createElement('canvas').getContext('webgl2')
@@ -26,7 +27,7 @@ export function useGlobe(
   const [status, setStatus] = useState<GlobeStatus>('loading')
   const mapRef = useRef<MapboxMap | null>(null)
   // O mapa lê os valores mais recentes ao terminar de carregar, mesmo que cheguem antes dele.
-  const hotspotsRef = useRef<Hotspot[]>([])
+  const hotspotsRef = useRef<Hotspot[]>(NO_HOTSPOTS)
   const languageRef = useRef(language)
   const coveredLeftRef = useRef(coveredLeft)
   const moduleRef = useRef<typeof import('./globe') | null>(null)
@@ -92,9 +93,10 @@ export function useGlobe(
   }, [containerRef, onSelect])
 
   useEffect(() => {
-    if (!hotspots) return
-    hotspotsRef.current = hotspots
-    if (mapRef.current) moduleRef.current?.updateHotspots(mapRef.current, hotspots)
+    // Sem dados (carregando outro dia, falha), os pontos do dia anterior saem do globo.
+    if (hotspotsRef.current === (hotspots ?? NO_HOTSPOTS)) return
+    hotspotsRef.current = hotspots ?? NO_HOTSPOTS
+    if (mapRef.current) moduleRef.current?.updateHotspots(mapRef.current, hotspotsRef.current)
   }, [hotspots])
 
   useEffect(() => {

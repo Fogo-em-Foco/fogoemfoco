@@ -274,6 +274,11 @@ a {
   color: var(--ink-soft);
 }
 
+/* A altura de hoje (total e idade) vale para todo dia: a barra não foge do mouse ao trocar. */
+.sidebar .status {
+  min-height: 110px;
+}
+
 .card .status {
   margin-top: 2px;
 }
@@ -313,9 +318,10 @@ a {
 .facts {
   container-type: size;
   display: flex;
-  flex: 1 0 214px;
+  position: relative;
+  flex: 1 0 184px;
   flex-direction: column;
-  padding: 16px 18px 18px;
+  padding: 12px 26px 14px;
   color: #eef2fa;
   background:
     radial-gradient(120% 70% at 50% 118%, rgba(120, 170, 240, 0.55), rgba(36, 92, 190, 0.28) 45%, transparent 72%),
@@ -327,6 +333,11 @@ a {
   display: flex;
   align-items: center;
   gap: 14px;
+}
+
+/* O título pode usar a margem das setas, que ficam no meio da altura. */
+.facts .block-title {
+  margin-inline: -10px;
 }
 
 .facts .block-hint,
@@ -362,21 +373,21 @@ a {
 }
 
 .fact-lead {
-  font-size: clamp(15px, 5cqh, 21px);
+  font-size: clamp(14px, 5cqh, 21px);
   line-height: 1.3;
 }
 
 .fact-lead strong {
   display: block;
-  font-size: clamp(40px, 19cqh, 17cqw);
+  font-size: clamp(32px, 19cqh, 17cqw);
   line-height: 1.1;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
 .fact-note {
-  margin-top: clamp(8px, 3.5cqh, 18px);
-  font-size: clamp(12.5px, 3.8cqh, 16px);
+  margin-top: clamp(5px, 3.5cqh, 18px);
+  font-size: clamp(12px, 3.8cqh, 16px);
   line-height: 1.45;
   color: #cdd6e6;
 }
@@ -399,10 +410,113 @@ a {
   background: rgba(220, 230, 247, 0.2);
 }
 
-.legend {
-  padding-top: 16px;
+/* Metade esquerda e direita do cartão: anterior e próxima. */
+.fact-half {
+  position: absolute;
+  inset: 0 50% 0 0;
+  display: flex;
+  align-items: center;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 14px 0 0 14px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+
+.fact-half-next {
+  inset: 0 0 0 50%;
+  justify-content: flex-end;
+  border-radius: 0 14px 14px 0;
+}
+
+.fact-half span {
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.fact-half:focus-visible {
+  outline: 2px solid #9cc2ff;
+  outline-offset: -3px;
+}
+
+.fact-half:focus-visible span {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .fact-half:hover {
+    background: rgba(150, 190, 250, 0.13);
+  }
+
+  .fact-half:hover span {
+    opacity: 1;
+  }
+}
+
+.fact-half:active {
+  background: rgba(150, 190, 250, 0.24);
+}
+
+/* Sem mouse, as setas ficam sempre à vista. */
+@media (hover: none) {
+  .fact-half span {
+    opacity: 0.85;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* --- dia --- */
+
+.timeline {
+  padding-top: 14px;
   border-top: 1px solid var(--line);
 }
+
+.timeline-header,
+.timeline-ends {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-day {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.timeline-ends {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+/* Neutra: tons quentes na tela pertencem às faixas de FRP. */
+.timeline input {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--ink);
+  cursor: grab;
+}
+
+.timeline input:active {
+  cursor: grabbing;
+}
+
 
 /* Uma coluna por faixa, da mais fraca à mais forte; os pontos têm o tamanho do mapa. */
 .legend-items {
@@ -428,11 +542,28 @@ a {
   border-radius: 50%;
 }
 
+/* Uma linha só: título e os dois relógios. */
 .clocks {
   display: flex;
-  gap: 20px;
-  margin-top: 4px;
+  align-items: baseline;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.clocks p {
+  display: flex;
+  gap: 14px;
   font-variant-numeric: tabular-nums;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .languages {
@@ -591,7 +722,7 @@ a {
   }
 
   .facts {
-    flex-basis: 264px;
+    flex-basis: 236px;
   }
 
   .icon-button {
@@ -625,8 +756,12 @@ a {
     margin-top: 8px;
   }
 
-  .legend {
-    padding-top: 12px;
+  .timeline {
+    padding-top: 10px;
+  }
+
+  .clocks {
+    margin-top: 8px;
   }
 
   .sidebar-body {
@@ -648,6 +783,7 @@ a {
 
   .sidebar .status {
     margin-top: 22px;
+    min-height: 121px;
   }
 
   .sidebar .status-total strong {
@@ -658,8 +794,8 @@ a {
     gap: 22px;
   }
 
-  .legend {
-    padding-top: 22px;
+  .timeline {
+    padding-top: 20px;
   }
 
   .legend-items {
@@ -686,6 +822,8 @@ a {
   }
 
   .fact,
+  .fact-half,
+  .fact-half span,
   .facts-timer span {
     transition: none;
   }

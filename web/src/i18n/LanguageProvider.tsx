@@ -1,17 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, type ReactNode } from 'react'
+import { navigate, usePath } from '../navigation'
 import { FORMATS } from './format'
 import { LanguageContext, languageFromPath, pathFor } from './language'
 import { STRINGS, type Language } from './strings'
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setCurrent] = useState<Language>(() => languageFromPath(window.location.pathname))
-
-  // Voltar e avançar do navegador também trocam o idioma.
-  useEffect(() => {
-    const sync = () => setCurrent(languageFromPath(window.location.pathname))
-    window.addEventListener('popstate', sync)
-    return () => window.removeEventListener('popstate', sync)
-  }, [])
+  const language = languageFromPath(usePath())
 
   useEffect(() => {
     document.documentElement.lang = language === 'pt' ? 'pt-BR' : 'en'
@@ -20,11 +14,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     if (canonical) canonical.href = new URL(`/${language}/`, canonical.href).href
   }, [language])
 
-  const setLanguage = useCallback((next: Language) => {
-    const path = pathFor(next, window.location.pathname)
-    if (path !== window.location.pathname) window.history.pushState(null, '', path)
-    setCurrent(next)
-  }, [])
+  // Troca só o idioma do endereço: o dia continua o mesmo.
+  const setLanguage = useCallback((next: Language) => navigate(pathFor(next, window.location.pathname)), [])
 
   const value = useMemo(
     () => ({ language, t: STRINGS[language], format: FORMATS[language], setLanguage }),

@@ -1,15 +1,19 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
+import { DAYS_SHOWN, pathForDay, type Selection } from '../data/day'
 import { isStale, STALE_AFTER_HOURS } from '../data/freshness'
 import type { DataState } from '../data/useHotspots'
 import { formatAge } from '../i18n/format'
 import { useLanguage } from '../i18n/language'
+import { navigate } from '../navigation'
 import { CLOCKS } from './clock'
 
 // Relógio de um minuto: o aviso de atraso aparece mesmo sem nova resposta da API.
 const NOW_TICK_MS = 60_000
 
-export function DataStatus({ data, hours }: { data: DataState; hours: number }) {
-  const { t, format } = useLanguage()
+type DataStatusProps = { selection: Selection; today: string; data: DataState; onRetry: () => void }
+
+export function DataStatus({ selection, today, data, onRetry }: DataStatusProps) {
+  const { language, t, format } = useLanguage()
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
@@ -17,17 +21,43 @@ export function DataStatus({ data, hours }: { data: DataState; hours: number }) 
     return () => window.clearInterval(timer)
   }, [])
 
-  const last = data.status === 'ready' && data.meta.lastDetectionAt ? new Date(data.meta.lastDetectionAt) : null
+  if (selection.kind !== 'day') {
+    const invalid = selection.kind === 'invalid'
+    const path = pathForDay(language, today, today)
+    const goToday = (event: MouseEvent) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      navigate(path)
+    }
+    return (
+      <section className="status">
+        <div role="status">
+          <p className="notice">
+            <strong>{invalid ? t.invalidTitle : t.outOfRangeTitle}</strong>{' '}
+            {invalid ? t.invalid : t.outOfRange(DAYS_SHOWN - 1)}{' '}
+            <a href={path} onClick={goToday}>
+              {t.viewToday}
+            </a>
+          </p>
+        </div>
+      </section>
+    )
+  }
+
+  const { isToday } = selection
+  const day = format.day(selection.day)
+  // A idade e o aviso de atraso só fazem sentido para o dia que ainda está chegando.
+  const last = isToday && data.status === 'ready' && data.meta.lastDetectionAt ? new Date(data.meta.lastDetectionAt) : null
 
   return (
     <section className="status">
-      {data.status === 'loading' && <p className="status-total">{t.loading}</p>}
+      {data.status === 'loading' && <p className="status-total">{t.loading(day)}</p>}
       {data.status === 'ready' &&
         (data.hotspots.length === 0 ? (
-          <p className="status-total">{t.empty(hours)}</p>
+          <p className="status-total">{isToday ? t.emptyToday : t.emptyDay(day)}</p>
         ) : (
           <p className="status-total">
-            <strong>{format.integer(data.hotspots.length)}</strong> {t.totalSuffix(hours)}
+            <strong>{format.integer(data.hotspots.length)}</strong> {isToday ? t.totalToday(day) : t.totalOnDay(day)}
           </p>
         ))}
       {last && (
@@ -45,7 +75,10 @@ export function DataStatus({ data, hours }: { data: DataState; hours: number }) 
       <div role="status" aria-live="polite">
         {data.status === 'error' ? (
           <p className="notice">
-            <strong>{t.unavailableTitle}</strong> {t.unavailable}
+            <strong>{t.unavailableTitle}</strong> {t.unavailable}{' '}
+            <button type="button" className="link-button" onClick={onRetry}>
+              {t.retry}
+            </button>
           </p>
         ) : data.status === 'ready' && data.refreshFailed ? (
           // receivedAt só muda quando uma resposta boa chega: é a hora da última carga que deu certo.
