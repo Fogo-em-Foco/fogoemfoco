@@ -7,12 +7,16 @@ function build(numbers: string, dates: string, monthStyle: '2-digit' | 'short', 
   const degrees = new Intl.NumberFormat(numbers, { minimumFractionDigits: 4, maximumFractionDigits: 4 })
   const percent = new Intl.NumberFormat(numbers, { style: 'percent', maximumFractionDigits: 1 })
   const day = new Intl.DateTimeFormat(dates, { timeZone: 'UTC', day: '2-digit', month: monthStyle })
+  const fullDay = new Intl.DateTimeFormat(dates, { timeZone: 'UTC', day: '2-digit', month: monthStyle, year: 'numeric' })
   const time = new Intl.DateTimeFormat(dates, { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
   return {
     integer: (value: number) => integer.format(value),
     power: (value: number) => `${power.format(value)}\u00a0MW`,
     percent: (share: number) => percent.format(share),
+    /** Um dia UTC ("2026-12-20"): 20/12/2026 ou 20 Dec 2026. */
+    day: (value: string) => fullDay.format(new Date(value)),
+    shortDay: (value: string) => day.format(new Date(value)),
     dateTime: (date: Date) => `${day.format(date)}, ${time.format(date)} UTC`,
     coordinates: ([lon, lat]: number[]) =>
       `${degrees.format(Math.abs(lat))}° ${lat >= 0 ? 'N' : 'S'}, ${degrees.format(Math.abs(lon))}° ${lon >= 0 ? east : west}`,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
+import type { Selection } from '../data/day'
 import type { DataState } from '../data/useHotspots'
 import { pathFor, useLanguage } from '../i18n/language'
 import type { Language } from '../i18n/strings'
@@ -6,6 +7,7 @@ import { Clocks } from './Clocks'
 import { DataFact } from './DataFact'
 import { DataStatus } from './DataStatus'
 import { Legend } from './Legend'
+import { Timeline } from './Timeline'
 
 // Na tela, só a sigla; o leitor de tela ouve o nome completo, escrito no próprio idioma.
 const LANGUAGES: { code: Language; tag: string; name: string }[] = [
@@ -58,16 +60,25 @@ function SocialLink({ href, label, icon, name }: { href: string; label: string; 
   )
 }
 
-type SidebarProps = { data: DataState; hours: number; open: boolean; onToggle: () => void }
+type SidebarProps = {
+  selection: Selection
+  today: string
+  data: DataState
+  onRetry: () => void
+  open: boolean
+  onToggle: () => void
+}
 
 /** O painel completo e o cartão que fica no lugar dele quando fechado: nome, total e avisos.
     Os dois existem sempre, para a troca deslizar; o que não vale fica com visibility: hidden,
     fora do teclado e do leitor de tela. */
-export function Sidebar({ data, hours, open, onToggle }: SidebarProps) {
+export function Sidebar({ selection, today, data, onRetry, open, onToggle }: SidebarProps) {
   const { t } = useLanguage()
   const openRef = useRef<HTMLButtonElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const toggledRef = useRef(false)
+
+  const status = <DataStatus selection={selection} today={today} data={data} onRetry={onRetry} />
 
   function toggle() {
     toggledRef.current = true
@@ -99,7 +110,7 @@ export function Sidebar({ data, hours, open, onToggle }: SidebarProps) {
             ☰
           </button>
         </header>
-        <DataStatus data={data} hours={hours} />
+        {status}
       </aside>
 
       <aside id="sidebar" className={open ? 'sidebar' : 'sidebar sidebar-hidden'}>
@@ -124,14 +135,17 @@ export function Sidebar({ data, hours, open, onToggle }: SidebarProps) {
               ✕
             </button>
           </header>
-          <DataStatus data={data} hours={hours} />
+          <Clocks />
+          {status}
         </div>
         <div className="sidebar-body">
+          <Timeline selection={selection} today={today} />
           <Legend />
-          {data.status === 'ready' && <DataFact hotspots={data.hotspots} hours={hours} />}
+          {selection.kind === 'day' && data.status === 'ready' && (
+            <DataFact hotspots={data.hotspots} meta={data.meta} day={selection.day} isToday={selection.isToday} />
+          )}
         </div>
         <footer className="sidebar-footer">
-          <Clocks />
           <div className="social">
             <LanguageSwitch />
             <SocialLink

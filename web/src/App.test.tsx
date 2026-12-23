@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, StrictMode } from 'react'
+import { act, Fragment, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
@@ -113,14 +113,17 @@ vi.mock('mapbox-gl', () => {
 
 const REFRESH_MS = 10 * 60_000
 let root: Root
+const NOW = '2026-12-23T04:25:00Z'
+let failing = false
 let requests: string[]
 let features: unknown[]
 
 function respond(url: string) {
   requests.push(url)
+  if (failing && url.includes('/api/focos')) return Promise.resolve(new Response('{}', { status: 503 }))
   const body = url.includes('/api/config')
     ? { mapboxToken: 'pk.test' }
-    : { type: 'FeatureCollection', meta: { lastDetectionAt: null, total: 0, invalid: 0 }, features }
+    : { type: 'FeatureCollection', meta: { generatedAt: NOW, lastDetectionAt: null, total: 0, invalid: 0 }, features }
   return Promise.resolve(new Response(JSON.stringify(body)))
 }
 
@@ -139,18 +142,19 @@ async function click(selector: string) {
 
 const label = (selector: string) => document.querySelector(selector)?.getAttribute('aria-label')
 
-async function open(path: string) {
+async function open(path: string, strict = true) {
   window.history.replaceState(null, '', path)
   document.body.innerHTML = '<div id="root"></div>'
   root = createRoot(document.getElementById('root')!)
   // StrictMode monta tudo duas vezes em desenvolvimento: é o pior caso para criar mapas a mais.
+  const Mode = strict ? StrictMode : Fragment
   await act(async () =>
     root.render(
-      <StrictMode>
+      <Mode>
         <LanguageProvider>
           <App />
         </LanguageProvider>
-      </StrictMode>,
+      </Mode>,
     ),
   )
   await settle()
@@ -158,6 +162,8 @@ async function open(path: string) {
 
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.setSystemTime(new Date(NOW))
+  failing = false
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', vi.fn((url: string) => respond(String(url))))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -301,9 +307,9 @@ test('each fact stays for ten seconds while the bar loses one part per second', 
   await act(async () => vi.advanceTimersByTimeAsync(1000))
   expect(state()).toEqual(['2 de 9', 0])
   expect(document.querySelectorAll('.fact:not(.fact-hidden)')).toHaveLength(1)
-  expect(document.querySelector('.facts')?.textContent).toContain('pelos 1.440 minutos das últimas 24 horas')
+  expect(document.querySelector('.facts')?.textContent).toContain('pelos 265 minutos do dia até agora')
   await click('.languages a[lang="en"]')
-  expect(document.querySelector('.facts')?.textContent).toContain('by the 1,440 minutes of the last 24 hours')
+  expect(document.querySelector('.facts')?.textContent).toContain('by the 265 minutes of the day so far')
 })
 
 test('the globe ends up centered when a zoom or a flight interrupts the panel motion', async () => {
@@ -380,4 +386,248 @@ test('the details have a button that closes them and flies back to the whole glo
   expect(center).toEqual([-20, 5])
   expect(zoom).toBeLessThan(2)
   expect(maps).toHaveLength(1)
+})
+
+const text = (selector: string) => document.querySelector(selector)?.textContent?.replace(/\u00a0/g, ' ')
+const days = () => requests.filter((url) => url.includes('/api/focos')).map((url) => url.split('date=')[1])
+const slider = () => document.querySelector<HTMLInputElement>('.timeline input')!
+
+/** Arrasta até ``position`` (29 é hoje); ``release`` solta. */
+async function drag(position: number, release = true) {
+  await act(async () => {
+    slider().dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider(), String(position))
+    slider().dispatchEvent(new Event('input', { bubbles: true }))
+    if (release) slider().dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await settle()
+}
+
+async function goBack() {
+  await act(async () => window.history.back())
+  await act(async () => vi.waitFor(() => vi.advanceTimersByTimeAsync(20)))
+  await settle()
+}
+
+test('today is the UTC day and refreshes; the page follows midnight', async () => {
+  features = [spot]
+  await open('/pt/', false)
+  expect(days()).toEqual(['2026-12-23'])
+  expect(text('.sidebar .status-total')).toBe('1 detecções hoje, 23/12/2026 (UTC)')
+  expect(text('.timeline-day')).toBe('Hoje')
+  await act(async () => vi.advanceTimersByTimeAsync(REFRESH_MS))
+  expect(days()).toEqual(['2026-12-23', '2026-12-23'])
+
+  vi.setSystemTime(new Date('2026-12-24T00:00:01Z'))
+  await act(async () => vi.advanceTimersByTimeAsync(16_000))
+  await settle()
+  expect(days().at(-1)).toBe('2026-12-24')
+  expect(window.location.pathname).toBe('/pt/')
+})
+
+test('dragging shows the date at once and loads the day only on release', async () => {
+  features = [spot]
+  await open('/pt/', false)
+  await act(async () => maps[0].emit('style.load'))
+  await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  expect(document.querySelector('.detail')).not.toBeNull()
+
+  await drag(26, false)
+  expect(text('.timeline-day')).toBe('20/12/2026')
+  expect(days()).toEqual(['2026-12-23'])
+
+  maps[0].setData.mockClear()
+  await drag(26)
+  expect(window.location.pathname).toBe('/pt/20122026')
+  expect(days()).toEqual(['2026-12-23', '2026-12-20'])
+  expect(text('.sidebar .status-total')).toBe('1 detecções em 20/12/2026 (UTC)')
+  expect(text('.timeline-ends')).toBe('24/11Hoje')
+  expect(document.querySelector('.detail')).toBeNull()
+  // Os pontos do dia anterior saem antes de os novos chegarem.
+  expect(maps[0].setData.mock.calls.map(([data]) => data.features.length)).toEqual([0, 1])
+
+  // Idioma mantém o dia e não pede nada de novo.
+  await click('.languages a[lang="en"]')
+  expect(window.location.pathname).toBe('/en/20122026')
+  expect(text('.sidebar .status-total')).toBe('1 detections on 20 Dec 2026 (UTC)')
+  expect(text('.facts')).toContain('by the 1,440 minutes of the day. In')
+  expect(days()).toHaveLength(2)
+
+  // Um dia passado não se atualiza sozinho.
+  await act(async () => vi.advanceTimersByTimeAsync(3 * REFRESH_MS))
+  expect(days()).toHaveLength(2)
+
+  await goBack()
+  expect(window.location.pathname).toBe('/pt/20122026')
+  await goBack()
+  expect(window.location.pathname).toBe('/pt/')
+  expect(text('.timeline-day')).toBe('Hoje')
+  expect(slider().value).toBe('29')
+  expect(maps).toHaveLength(1)
+})
+
+test('arrow keys load only the day where the person stops', async () => {
+  await open('/en/', false)
+  for (const position of [28, 27, 26]) {
+    await act(async () => {
+      slider().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider(), String(position))
+      slider().dispatchEvent(new Event('input', { bubbles: true }))
+      slider().dispatchEvent(new Event('change', { bubbles: true }))
+      await vi.advanceTimersByTimeAsync(100)
+    })
+  }
+  expect(slider().getAttribute('aria-valuetext')).toBe('20 Dec 2026')
+  expect(window.location.pathname).toBe('/en/')
+  await act(async () => vi.advanceTimersByTimeAsync(500))
+  await settle()
+  expect(window.location.pathname).toBe('/en/20122026')
+  expect(days()).toEqual(['2026-12-23', '2026-12-20'])
+})
+
+test('no detections, failure and wrong dates say different things', async () => {
+  await open('/pt/20122026', false)
+  expect(text('.sidebar .status')).toBe('Sem dados para 20/12/2026.')
+  await act(async () => root.unmount())
+
+  failing = true
+  requests = []
+  await open('/pt/20122026', false)
+  expect(text('.sidebar .notice')).toContain('Dados indisponíveis no momento.')
+  expect(text('.sidebar .status')).not.toContain('Sem dados')
+  failing = false
+  features = [spot]
+  await click('.sidebar .notice button')
+  expect(days()).toEqual(['2026-12-20', '2026-12-20'])
+  expect(text('.sidebar .status-total')).toBe('1 detecções em 20/12/2026 (UTC)')
+  await act(async () => root.unmount())
+
+  requests = []
+  for (const [path, title] of [
+    ['/pt/31022026', 'Data inválida.'],
+    ['/pt/2012', 'Data inválida.'],
+    ['/pt/23112026', 'Data indisponível.'],
+    ['/pt/24122026', 'Data indisponível.'],
+  ]) {
+    await open(path, false)
+    expect(text('.sidebar .notice strong'), path).toBe(title)
+    expect(document.querySelector('.facts')).toBeNull()
+    if (path !== '/pt/24122026') await act(async () => root.unmount())
+  }
+  expect(days()).toEqual([])
+  await click('.sidebar .notice a')
+  expect(window.location.pathname).toBe('/pt/')
+  expect(days()).toEqual(['2026-12-23'])
+})
+
+test('each half of the fact card turns it and restarts the ten seconds', async () => {
+  features = [spot]
+  await open('/pt/', false)
+  const [previous, next] = document.querySelectorAll<HTMLButtonElement>('.fact-half')
+  expect([previous, next].map((half) => half.getAttribute('aria-label'))).toEqual([
+    'Curiosidade anterior',
+    'Próxima curiosidade',
+  ])
+  const press = (half: HTMLButtonElement) => act(async () => half.click())
+  await press(previous)
+  expect(text('.facts-position')).toBe('9 de 9')
+  await press(next)
+  expect(text('.facts-position')).toBe('1 de 9')
+  await act(async () => vi.advanceTimersByTimeAsync(8500))
+  await press(next)
+  expect(text('.facts-position')).toBe('2 de 9')
+  expect(document.querySelectorAll('.facts-timer .spent')).toHaveLength(0)
+  expect(text('.facts [aria-live]')).toContain('das detecções estão na faixa mais fraca')
+  await act(async () => vi.advanceTimersByTimeAsync(9900))
+  expect(text('.facts-position')).toBe('2 de 9')
+  await act(async () => vi.advanceTimersByTimeAsync(200))
+  expect(text('.facts-position')).toBe('3 de 9')
+  expect(text('.facts [aria-live]')).toBe('')
+})
+
+/** Uma seta para a esquerda até ``position``, sem esperar a pausa. */
+async function arrow(position: number) {
+  await act(async () => {
+    slider().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider(), String(position))
+    slider().dispatchEvent(new Event('input', { bubbles: true }))
+    slider().dispatchEvent(new Event('change', { bubbles: true }))
+    await vi.advanceTimersByTimeAsync(100)
+  })
+}
+
+async function endPause() {
+  await act(async () => vi.advanceTimersByTimeAsync(500))
+  await settle()
+}
+
+test('the slider keeps the focus when the new day closes the detail', async () => {
+  features = [spot]
+  await open('/pt/', false)
+  await act(async () => maps[0].emit('style.load'))
+  await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  await act(async () => slider().focus())
+  await arrow(28)
+  await endPause()
+  expect(document.querySelector('.detail')).toBeNull()
+  expect(document.activeElement).toBe(slider())
+})
+
+test('pressing the bar without moving it still loads the day chosen with the keys', async () => {
+  await open('/pt/', false)
+  await arrow(26)
+  await act(async () => {
+    slider().dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    slider().dispatchEvent(new Event('pointerup', { bubbles: true }))
+  })
+  await endPause()
+  expect(window.location.pathname).toBe('/pt/20122026')
+  expect(days()).toEqual(['2026-12-23', '2026-12-20'])
+})
+
+test('switching language or going to another day during the key pause keeps bar and data together', async () => {
+  features = [spot]
+  await open('/pt/', false)
+  await arrow(26)
+  await click('.languages a[lang="en"]')
+  await endPause()
+  expect(window.location.pathname).toBe('/en/20122026')
+  expect(text('.timeline-day')).toBe('20 Dec 2026')
+
+  // Meia-noite no meio da pausa: a tela já mostra o novo hoje e a troca pendente cai.
+  await act(async () => root.unmount())
+  requests = []
+  vi.setSystemTime(new Date('2026-12-23T23:59:45.050Z'))
+  await open('/pt/', false)
+  // A tela confere o dia a cada 15 s: para um pouco antes, e a meia-noite cai dentro da pausa.
+  const elapsed = Date.now() - Date.parse('2026-12-23T23:59:45.050Z')
+  await act(async () => vi.advanceTimersByTimeAsync(14_800 - elapsed))
+  await arrow(27)
+  expect(text('.timeline-day')).toBe('21/12/2026')
+  await endPause()
+  expect(window.location.pathname).toBe('/pt/')
+  expect(text('.timeline-day')).toBe('Hoje')
+  expect(days()).toEqual(['2026-12-23', '2026-12-24'])
+})
+
+test('the fact card turns only on click, never by passing the mouse', async () => {
+  features = [spot]
+  await open('/pt/', false)
+  const next = document.querySelector<HTMLButtonElement>('.fact-half-next')!
+  await act(async () => {
+    for (const type of ['pointerover', 'mouseover']) next.dispatchEvent(new MouseEvent(type, { bubbles: true }))
+    await vi.advanceTimersByTimeAsync(3000)
+  })
+  expect(text('.facts-position')).toBe('1 de 9')
+  await act(async () => next.click())
+  expect(text('.facts-position')).toBe('2 de 9')
+})
+
+test('each clock block is light by day and dark by night in its own time', async () => {
+  vi.setSystemTime(new Date('2026-12-23T19:30:00Z'))
+  await open('/pt/', false)
+  const clocks = [...document.querySelectorAll('.clock')]
+  expect(clocks.map((clock) => clock.querySelector('.visually-hidden')?.textContent)).toEqual(['19:30', '16:30'])
+  expect(clocks.map((clock) => clock.querySelector('strong')?.textContent)).toEqual(['19:30', '16:30'])
+  expect(clocks.map((clock) => clock.classList.contains('clock-night'))).toEqual([true, false])
 })

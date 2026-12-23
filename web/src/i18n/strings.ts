@@ -4,18 +4,27 @@ const en = {
   pageTitle: 'Fogo em Foco · Heat detections worldwide',
   description: 'Satellite heat detections worldwide',
 
-  loading: 'Loading detections…',
-  totalSuffix: (hours: number) => `detections in the last ${hours} hours`,
+  // As datas são dias UTC, já formatados.
+  loading: (day: string) => `Loading ${day}…`,
+  totalToday: (day: string) => `detections today, ${day} (UTC)`,
+  totalOnDay: (day: string) => `detections on ${day} (UTC)`,
   // A idade da detecção mais recente, não a hora em que a página carregou.
   lastUpdated: (age: string) => `Last updated ${age} ago`,
   underOneMinute: 'less than 1 minute',
-  empty: (hours: number) => `No detections in the last ${hours} hours`,
+  emptyToday: 'No detections today so far. The day starts at 00:00 UTC (21:00 GMT-3).',
+  emptyDay: (day: string) => `No data for ${day}.`,
+  invalidTitle: 'Invalid date.',
+  invalid: 'Use the DDMMYYYY format, such as 20122026.',
+  outOfRangeTitle: 'Date unavailable.',
+  outOfRange: (previous: number) => `The site shows today and the previous ${previous} days.`,
+  viewToday: 'View today',
   staleTitle: 'Delayed data:',
   stale: (hours: number) => `no new detections for more than ${hours} hours.`,
   refreshFailedTitle: 'The last update failed.',
   refreshFailed: (when: string) => `Showing data loaded on ${when}.`,
   unavailableTitle: 'Data unavailable right now.',
   unavailable: 'Could not load data from NASA FIRMS. Retrying every 10 minutes.',
+  retry: 'Try again',
 
   globeLabel: 'Globe showing heat detections worldwide',
   mapLabel: 'Map',
@@ -30,15 +39,21 @@ const en = {
   legendTitle: 'Fire radiative power (FRP, MW)',
   legendNote: 'Energy released at the time of detection. It does not indicate size or severity.',
 
+  dayTitle: 'Day',
+  today: 'Today',
+  chooseDay: 'Choose the day',
+
   clocksTitle: 'Current time',
   disclaimer: 'A heat detection is not a confirmed fire.',
 
   factTitle: 'Data fact',
   factNote: 'changes every 10 seconds',
-  factMaxPower: (hours: number) => ({
-    text: `is the highest power in the last ${hours} hours`,
+  factPrevious: 'Previous fact',
+  factNext: 'Next fact',
+  factMaxPower: {
+    text: 'is the highest power of the day',
     note: 'Power is the energy released every second. The value is for the moment the satellite passed over.',
-  }),
+  },
   factWeakest: (limit: number) => ({
     text: 'of detections are in the weakest band',
     note: `These are the yellow dots in the legend, below ${limit}\u00a0MW.`,
@@ -56,9 +71,9 @@ const en = {
     note: `These are the dark red dots in the legend, from ${limit}\u00a0MW up.`,
   }),
   factPosition: (position: number, total: number) => `${position} of ${total}`,
-  factPerMinute: (minutes: string, hours: number) => ({
+  factPerMinute: (minutes: string, soFar: boolean) => ({
     text: 'detections per minute, on average',
-    note: `This is the total divided by the ${minutes} minutes of the last ${hours} hours. In practice they arrive in groups, as the satellites pass over.`,
+    note: `This is the total divided by the ${minutes} minutes of the day${soFar ? ' so far' : ''}. In practice they arrive in groups, as the satellites pass over.`,
   }),
   factSatellites: (n21: string) => ({
     text: 'detections came from the NOAA-20 satellite',
@@ -99,17 +114,25 @@ const pt: Strings = {
   pageTitle: 'Fogo em Foco · Detecções de calor no mundo',
   description: 'Detecções de calor por satélite no mundo',
 
-  loading: 'Carregando detecções…',
-  totalSuffix: (hours) => `detecções nas últimas ${hours} horas`,
+  loading: (day) => `Carregando ${day}…`,
+  totalToday: (day) => `detecções hoje, ${day} (UTC)`,
+  totalOnDay: (day) => `detecções em ${day} (UTC)`,
   lastUpdated: (age) => `Atualizado pela última vez há ${age}`,
   underOneMinute: 'menos de 1 minuto',
-  empty: (hours) => `Nenhuma detecção nas últimas ${hours} horas`,
+  emptyToday: 'Nenhuma detecção hoje até agora. O dia começa às 00:00 UTC (21:00 GMT-3).',
+  emptyDay: (day) => `Sem dados para ${day}.`,
+  invalidTitle: 'Data inválida.',
+  invalid: 'Use o formato DDMMAAAA, como 20122026.',
+  outOfRangeTitle: 'Data indisponível.',
+  outOfRange: (previous) => `O site mostra hoje e os ${previous} dias anteriores.`,
+  viewToday: 'Ver hoje',
   staleTitle: 'Dados atrasados:',
   stale: (hours) => `sem detecções novas há mais de ${hours} horas.`,
   refreshFailedTitle: 'A última atualização falhou.',
   refreshFailed: (when) => `Mostrando os dados carregados em ${when}.`,
   unavailableTitle: 'Dados indisponíveis no momento.',
   unavailable: 'Não foi possível carregar os dados da NASA FIRMS. Nova tentativa a cada 10 minutos.',
+  retry: 'Tentar de novo',
 
   globeLabel: 'Globo com detecções de calor no mundo',
   mapLabel: 'Mapa',
@@ -124,15 +147,21 @@ const pt: Strings = {
   legendTitle: 'Potência radiativa (FRP, MW)',
   legendNote: 'Energia emitida no momento da detecção. Não indica tamanho nem gravidade.',
 
+  dayTitle: 'Dia',
+  today: 'Hoje',
+  chooseDay: 'Escolher o dia',
+
   clocksTitle: 'Horário atual',
   disclaimer: 'Uma detecção de calor não é um incêndio confirmado.',
 
   factTitle: 'Curiosidade dos dados',
   factNote: 'muda a cada 10 segundos',
-  factMaxPower: (hours) => ({
-    text: `é a maior potência das últimas ${hours} horas`,
+  factPrevious: 'Curiosidade anterior',
+  factNext: 'Próxima curiosidade',
+  factMaxPower: {
+    text: 'é a maior potência do dia',
     note: 'Potência é a energia emitida a cada segundo. O valor vale para o momento em que o satélite passou.',
-  }),
+  },
   factWeakest: (limit) => ({
     text: 'das detecções estão na faixa mais fraca',
     note: `São os pontos amarelos da legenda, com menos de ${limit}\u00a0MW.`,
@@ -150,9 +179,9 @@ const pt: Strings = {
     note: `São os pontos vermelho-escuros da legenda, a partir de ${limit}\u00a0MW.`,
   }),
   factPosition: (position, total) => `${position} de ${total}`,
-  factPerMinute: (minutes, hours) => ({
+  factPerMinute: (minutes, soFar) => ({
     text: 'detecções por minuto, em média',
-    note: `É o total dividido pelos ${minutes} minutos das últimas ${hours} horas. Na prática, elas chegam em grupos, quando os satélites passam.`,
+    note: `É o total dividido pelos ${minutes} minutos do dia${soFar ? ' até agora' : ''}. Na prática, elas chegam em grupos, quando os satélites passam.`,
   }),
   factSatellites: (n21) => ({
     text: 'detecções vieram do satélite NOAA-20',

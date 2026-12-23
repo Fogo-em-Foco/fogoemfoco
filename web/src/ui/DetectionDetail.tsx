@@ -15,7 +15,11 @@ export function DetectionDetail({ spot, onClose, onBack }: DetectionDetailProps)
   // O foco vai para o cartão a cada detecção escolhida e volta para onde estava ao fechar.
   useEffect(() => {
     const previous = document.activeElement
+    const card = titleRef.current?.closest('.detail')
     return () => {
+      // Se o foco já está em outro lugar (a barra dos dias fecha o cartão), ele fica lá.
+      const active = document.activeElement
+      if (active && active !== document.body && !card?.contains(active)) return
       if (!(previous instanceof HTMLElement)) return
       // O botão da sidebar pode ter sumido enquanto o cartão estava aberto: vale o que ficou no lugar.
       const visible = (element: Element) => getComputedStyle(element).visibility !== 'hidden'

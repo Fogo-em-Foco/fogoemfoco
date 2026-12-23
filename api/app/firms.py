@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import gzip
 import io
 import logging
 import os
@@ -159,6 +160,14 @@ async def fetch_world(*, day: date, day_range: int = 1) -> tuple[list[Detection]
     detections = [detection for source in sources for detection in source.detections]
     detections.sort(key=lambda detection: detection.acquired_at)
     return detections, sum(source.invalid for source in sources)
+
+
+def read_stored(raw: dict[str, bytes]) -> tuple[list[Detection], int]:
+    """O mesmo que ``fetch_world``, a partir do CSV que o job diário guardou."""
+    parsed = [parse_csv(gzip.decompress(raw[source]).decode()) for source in FIRMS_SOURCES]
+    detections = [detection for source, _ in parsed for detection in source]
+    detections.sort(key=lambda detection: detection.acquired_at)
+    return detections, sum(invalid for _, invalid in parsed)
 
 
 async def _fetch_all(key: str, day: date, day_range: int) -> list[SourceCsv]:
