@@ -22,6 +22,14 @@ FIRMS_DEADLINE_SECONDS = 90.0
 # formato; até 10 linhas, só se forem a maioria (logo após 00:00 UTC há poucas linhas).
 FIRMS_MAX_INVALID_SHARE = 0.01
 FIRMS_INVALID_TOLERANCE = 10
+# Trajetórias (V3, fase 4): só esta rota do CelesTrak e estes dois satélites (número NORAD).
+CELESTRAK_URL = "https://celestrak.org/NORAD/elements/gp.php"
+CELESTRAK_TIMEOUT_SECONDS = 15.0
+SATELLITES = {"N20": 43013, "N21": 54234}
+# O CelesTrak pede para não baixar a mesma órbita repetidamente; ela muda poucas vezes por dia.
+ORBIT_TTL_SECONDS = 6 * 3600
+ORBIT_MAX_AGE_DAYS = 14
+CDN_TRACKS = "public, s-maxage=21600, stale-while-revalidate=86400, stale-if-error=86400"
 CACHE_TTL_SECONDS = 600
 # Cópia dos dias passados na rede da Vercel, por região. O dia que o job diário ainda pode
 # recalcular, ou que veio direto da FIRMS, vale pouco; o já fechado e guardado, um dia.

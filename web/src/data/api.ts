@@ -1,3 +1,4 @@
+import type { TracksResponse } from './tracks'
 import type { HotspotsResponse } from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
@@ -10,6 +11,13 @@ export async function fetchHotspots({ date, signal }: { date: string; signal?: A
     throw new Error(detail?.detail ?? `a fonte respondeu ${response.status}`)
   }
   return (await response.json()) as HotspotsResponse
+}
+
+/** Posições dos satélites no dia UTC inteiro. */
+export async function fetchTracks(date: string, signal?: AbortSignal): Promise<TracksResponse> {
+  const response = await fetch(`${API_BASE}/api/trajetorias?${new URLSearchParams({ date })}`, { signal })
+  if (!response.ok) throw new Error(`trajetórias responderam ${response.status}`)
+  return (await response.json()) as TracksResponse
 }
 
 /** Token público do Mapbox, ou ``null`` se o servidor não tem um. */

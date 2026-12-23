@@ -2,6 +2,7 @@ import type { Map as MapboxMap } from 'mapbox-gl'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { fetchMapboxToken } from '../data/api'
 import type { Hotspot } from '../data/types'
+import type { TracksView } from '../data/useTracks'
 import type { Language } from '../i18n/strings'
 
 export type GlobeStatus = 'loading' | 'ready' | 'unavailable' | 'unsupported'
@@ -20,6 +21,7 @@ function hasWebGl2(): boolean {
 export function useGlobe(
   containerRef: RefObject<HTMLDivElement | null>,
   hotspots: Hotspot[] | null,
+  tracks: TracksView | null,
   language: Language,
   coveredLeft: number,
   onSelect: (spot: Hotspot) => void,
@@ -109,6 +111,11 @@ export function useGlobe(
     coveredLeftRef.current = coveredLeft
     if (mapRef.current) moduleRef.current?.setCoveredLeft(mapRef.current, coveredLeft)
   }, [coveredLeft])
+
+  // Só com o globo pronto: a camada entra atrás dos pontos, que precisam existir.
+  useEffect(() => {
+    if (status === 'ready' && mapRef.current) moduleRef.current?.showTracks(mapRef.current, tracks)
+  }, [tracks, status])
 
   const showDefaultView = useCallback(() => {
     if (mapRef.current) moduleRef.current?.flyToDefaultView(mapRef.current)

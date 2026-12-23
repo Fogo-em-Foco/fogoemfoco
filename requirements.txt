@@ -3,5 +3,6 @@ httpx==0.29.0
 numpy==2.5.5
 psycopg[binary]==3.3.10
 pydantic==2.14.4
+sgp4==2.27
 shapely==2.2.0
 tzdata==2026.6

@@ -39,6 +39,12 @@ const en = {
   legendTitle: 'Fire radiative power (FRP, MW)',
   legendNote: 'Energy released at the time of detection. It does not indicate size or severity.',
 
+  tracksTitle: 'Satellite tracks',
+  tracksToday: 'Last orbit of each satellite. Calculated, approximate position.',
+  tracksDay: 'Each satellite’s orbits that day. Calculated, approximate position.',
+  tracksLoading: 'Loading tracks…',
+  tracksUnavailable: 'Tracks unavailable right now.',
+
   dayTitle: 'Day',
   today: 'Today',
   chooseDay: 'Choose the day',
@@ -146,6 +152,12 @@ const pt: Strings = {
 
   legendTitle: 'Potência radiativa (FRP, MW)',
   legendNote: 'Energia emitida no momento da detecção. Não indica tamanho nem gravidade.',
+
+  tracksTitle: 'Trajetórias dos satélites',
+  tracksToday: 'Última volta de cada satélite. Posição calculada, aproximada.',
+  tracksDay: 'Voltas de cada satélite no dia. Posição calculada, aproximada.',
+  tracksLoading: 'Carregando trajetórias…',
+  tracksUnavailable: 'Trajetórias indisponíveis no momento.',
 
   dayTitle: 'Dia',
   today: 'Hoje',
