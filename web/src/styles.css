@@ -253,7 +253,7 @@ a {
 }
 
 .status {
-  margin-top: 16px;
+  margin-top: 13px;
 }
 
 .status-total {
@@ -274,8 +274,13 @@ a {
   color: var(--ink-soft);
 }
 
-/* A altura de hoje (total e idade) vale para todo dia: a barra não foge do mouse ao trocar. */
+/* Margens desiguais de propósito: compensam a altura das linhas, e o espaço que se vê entre
+   descrição, relógios, total, linha e barra dos dias fica igual.
+   A altura de hoje (total e idade) vale para todo dia: a barra não foge do mouse ao trocar. */
 .sidebar .status {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   min-height: 110px;
 }
 
@@ -482,7 +487,7 @@ a {
 /* --- dia --- */
 
 .timeline {
-  padding-top: 14px;
+  padding-top: 13px;
   border-top: 1px solid var(--line);
 }
 
@@ -545,7 +550,7 @@ a {
 
 /* Dois blocos embaixo do título: claros de dia, escuros à noite, cada um pela sua hora. */
 .clocks {
-  margin-top: 12px;
+  margin-top: 16px;
 }
 
 .clocks p {
@@ -558,7 +563,7 @@ a {
 .clock {
   position: relative;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   padding: 5px 12px;
   border-radius: 10px;
@@ -730,7 +735,11 @@ a {
   }
 
   .sidebar-top {
-    padding: 12px 16px 14px;
+    padding: 12px 16px 16px;
+  }
+
+  .sidebar .status {
+    margin-top: 10px;
   }
 
   .sidebar-body {
@@ -813,7 +822,7 @@ a {
 
 @media (min-width: 761px) and (max-height: 760px) {
   .sidebar-top {
-    padding: 14px 20px 12px;
+    padding: 14px 20px 11px;
   }
 
   .sidebar .status {
@@ -821,11 +830,11 @@ a {
   }
 
   .timeline {
-    padding-top: 10px;
+    padding-top: 8px;
   }
 
   .clocks {
-    margin-top: 8px;
+    margin-top: 11px;
   }
 
   .sidebar-body {
@@ -845,8 +854,12 @@ a {
     padding: 24px 20px 22px;
   }
 
-  .sidebar .status {
+  .clocks {
     margin-top: 22px;
+  }
+
+  .sidebar .status {
+    margin-top: 15px;
     min-height: 121px;
   }
 
@@ -859,7 +872,7 @@ a {
   }
 
   .timeline {
-    padding-top: 20px;
+    padding-top: 19px;
   }
 
   .legend-items {
