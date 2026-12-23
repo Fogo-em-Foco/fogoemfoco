@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 import { LanguageProvider } from './i18n/LanguageProvider'
+import { navigate } from './navigation'
 
 // Cada `new Map` conta na cota do Mapbox: estes testes contam quantas vezes isso acontece.
 const { maps } = vi.hoisted(() => ({ maps: [] as FakeMap[] }))
@@ -152,6 +153,7 @@ let tracksFailing = false
 let windFailing = false
 let requests: string[]
 let features: unknown[]
+let countries: unknown = null
 
 function respond(url: string) {
   requests.push(url)
@@ -170,7 +172,7 @@ function respond(url: string) {
   }
   const body = url.includes('/api/config')
     ? { mapboxToken: 'pk.test' }
-    : { type: 'FeatureCollection', meta: { generatedAt: NOW, lastDetectionAt: null, total: 0, invalid: 0 }, features }
+    : { type: 'FeatureCollection', meta: { generatedAt: NOW, lastDetectionAt: null, total: features.length, invalid: 0, countries }, features }
   return Promise.resolve(new Response(JSON.stringify(body)))
 }
 
@@ -212,6 +214,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(NOW))
   failing = false
   windFailing = false
+  countries = null
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', vi.fn((url: string) => respond(String(url))))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -343,17 +346,17 @@ test('choosing a detection opens its details and flies there, never farther away
 })
 
 test('each fact stays for ten seconds while the bar loses one part per second', async () => {
-  features = [spot]
+  features = Array.from({ length: 300 }, () => spot)
   await open('/pt/')
   const state = () => [
     document.querySelector('.facts-position')?.textContent,
     document.querySelectorAll('.facts-timer .spent').length,
   ]
-  expect(state()).toEqual(['1 de 9', 0])
+  expect(state()).toEqual(['1 de 12', 0])
   await act(async () => vi.advanceTimersByTimeAsync(9000))
-  expect(state()).toEqual(['1 de 9', 9])
+  expect(state()).toEqual(['1 de 12', 9])
   await act(async () => vi.advanceTimersByTimeAsync(1000))
-  expect(state()).toEqual(['2 de 9', 0])
+  expect(state()).toEqual(['2 de 12', 0])
   expect(document.querySelectorAll('.fact:not(.fact-hidden)')).toHaveLength(1)
   expect(document.querySelector('.facts')?.textContent).toContain('pelos 265 minutos do dia até agora')
   await click('.languages a[lang="en"]')
@@ -474,7 +477,7 @@ test('today is the UTC day and refreshes; the page follows midnight', async () =
 })
 
 test('dragging shows the date at once and loads the day only on release', async () => {
-  features = [spot]
+  features = Array.from({ length: 300 }, () => spot)
   await open('/pt/', false)
   await act(async () => maps[0].emit('style.load'))
   await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
@@ -488,16 +491,16 @@ test('dragging shows the date at once and loads the day only on release', async 
   await drag(26)
   expect(window.location.pathname).toBe('/pt/20122026')
   expect(days()).toEqual(['2026-12-23', '2026-12-20'])
-  expect(text('.sidebar .status-total')).toBe('1 detecções em 20/12/2026 (UTC)')
+  expect(text('.sidebar .status-total')).toBe('300 detecções em 20/12/2026 (UTC)')
   expect(text('.timeline-ends')).toBe('24/11Hoje')
   expect(document.querySelector('.detail')).toBeNull()
   // Os pontos do dia anterior saem antes de os novos chegarem.
-  expect(maps[0].setData.mock.calls.map(([data]) => data.features.length)).toEqual([0, 1])
+  expect(maps[0].setData.mock.calls.map(([data]) => data.features.length)).toEqual([0, 300])
 
   // Idioma mantém o dia e não pede nada de novo.
   await click('.languages a[lang="en"]')
   expect(window.location.pathname).toBe('/en/20122026')
-  expect(text('.sidebar .status-total')).toBe('1 detections on 20 Dec 2026 (UTC)')
+  expect(text('.sidebar .status-total')).toBe('300 detections on 20 Dec 2026 (UTC)')
   expect(text('.facts')).toContain('by the 1,440 minutes of the day. In')
   expect(days()).toHaveLength(2)
 
@@ -1013,4 +1016,58 @@ test('with reduced motion the wind stays off and each try shows how to turn the 
   expect(windLayer()).toBeUndefined()
   expect(wind.getAttribute('aria-checked')).toBe('false')
   expect(document.querySelector('.motion-notice')).toBeNull()
+})
+
+test('the countries tab lists the ranking, survives a change of day and holds the facts still', async () => {
+  features = Array.from({ length: 10 }, () => spot)
+  countries = {
+    count: 7,
+    outside: 0,
+    ranking: [
+      { en: 'Brazil', pt: 'Brasil', total: 4 },
+      { en: 'South Sudan', pt: 'Sudão do Sul', total: 1 },
+    ],
+    strongest: { en: 'Brazil', pt: 'Brasil' },
+    north: { latitude: 12.34, country: null },
+    south: { latitude: -30.06, country: { en: 'Brazil', pt: 'Brasil' } },
+    square: { total: 4, country: { en: 'Brazil', pt: 'Brasil' } },
+  }
+  await open('/pt/')
+  // Sem pontos no mar, com potências iguais e menos de 0,1 por minuto, essas três curiosidades não entram.
+  expect(text('.facts-position')).toBe('1 de 17')
+  const all = [...document.querySelectorAll('.fact')].map((fact) => fact.textContent)
+  expect(all).toContain('50% das detecções estão em cinco países ou territóriosA lista está na aba Países.')
+  expect(all).toContain('12,3°\u00a0N é a latitude da detecção mais ao norteFica fora dos países do mapa simplificado que usamos: no mar ou numa ilha pequena.')
+  expect(all).toContain('30,1°\u00a0S é a latitude da detecção mais ao sulPaís ou território mais próximo: Brasil.')
+
+  await click('.facts-tabs button:last-child')
+  const rows = () => [...document.querySelectorAll('.ranking li')].map((row) => row.textContent)
+  expect(rows()).toEqual(['1Brasil440%', '2Sudão do Sul110%'])
+  expect(document.querySelector('.fact-half')).toBeNull()
+  await act(async () => vi.advanceTimersByTimeAsync(15_000))
+
+  await click('.languages a[lang="en"]')
+  expect(rows()[1]).toBe('2South Sudan110%')
+  await act(async () => navigate('/en/20122026'))
+  await settle()
+  expect(rows()).toHaveLength(2)
+
+  await click('.facts-tabs button:first-child')
+  expect(text('.facts-position')).toBe('1 of 17')
+})
+
+test('without the count per country the card keeps the other facts and has no tabs', async () => {
+  features = [spot]
+  await open('/en/')
+  expect(document.querySelector('.facts-tabs')).toBeNull()
+  expect(text('.facts-position')).toBe('1 of 9')
+})
+
+test('a nearly empty day never shows a zero average, a shared first place or a singular count', async () => {
+  features = [spot, { ...spot, properties: { ...spot.properties, acquiredAt: '2026-12-23T01:10:00Z' } }]
+  await open('/pt/')
+  const all = [...document.querySelectorAll('.fact')].map((fact) => fact.textContent).join('\n')
+  expect(all).not.toContain('por minuto')
+  expect(all).not.toContain('é a hora com mais')
+  expect(all).not.toMatch(/^1 detecções/m)
 })

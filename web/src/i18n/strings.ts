@@ -70,7 +70,54 @@ const en = {
   disclaimer: 'A heat detection is not a confirmed fire.',
 
   factTitle: 'Data fact',
-  factNote: 'changes every 10 seconds',
+  factsTab: 'Facts',
+  countriesTab: 'Countries',
+  rankingNote: 'Most detections of the day. It does not show burned area.',
+  factCountries: {
+    text: 'countries or territories had detections',
+    note: 'Close to a border, a detection may be counted in the neighboring country.',
+  },
+  factStrongestPlace: (power: string) => ({
+    text: 'place of the strongest detection of the day',
+    note: `It reached ${power} at the moment the satellite passed over.`,
+  }),
+  factTopFive: {
+    text: 'of detections are in five countries or territories',
+    note: 'The list is in the Countries tab.',
+  },
+  factTropics: {
+    text: 'of detections are between the tropics',
+    note: 'This is the belt around the Equator, between the tropics of Cancer and Capricorn.',
+  },
+  factWest: {
+    text: 'of detections are west of Greenwich',
+    note: 'Greenwich is the line that divides the Earth into east and west. The rest are to the east.',
+  },
+  factNorth: (place: string | null) => ({
+    text: 'is the latitude of the northernmost detection',
+    note: place ? `Nearest country or territory: ${place}.` : 'It is outside the countries on the simplified map we use: at sea or on a small island.',
+  }),
+  factSouthernmost: (place: string | null) => ({
+    text: 'is the latitude of the southernmost detection',
+    note: place ? `Nearest country or territory: ${place}.` : 'It is outside the countries on the simplified map we use: at sea or on a small island.',
+  }),
+  factBusiestHour: (total: string, hour: string) => ({
+    text: 'is the hour with the most detections',
+    note: `There were ${total} between ${hour}:00 and ${hour}:59. This depends on where the satellites passed.`,
+  }),
+  factTimes: (times: string) => `${times} times`,
+  factRatio: (power: string) => ({
+    text: 'the middle power value: that is the strongest detection',
+    note: `This is a rounded number. The strongest had ${power}.`,
+  }),
+  factSquare: (place: string | null) => ({
+    text: 'detections in the busiest square of the map',
+    note: `Each square is 1 degree wide, about 110 km at the Equator.${place ? ` Country or territory with the most of them: ${place}.` : ''}`,
+  }),
+  factOutside: {
+    text: 'detections outside the countries on our map',
+    note: 'The map is simplified. They are at sea or on small islands that it does not show.',
+  },
   factPrevious: 'Previous fact',
   factNext: 'Next fact',
   factMaxPower: {
@@ -200,7 +247,54 @@ const pt: Strings = {
   disclaimer: 'Uma detecção de calor não é um incêndio confirmado.',
 
   factTitle: 'Curiosidade dos dados',
-  factNote: 'muda a cada 10 segundos',
+  factsTab: 'Curiosidades',
+  countriesTab: 'Países',
+  rankingNote: 'Mais detecções no dia. Não mostra a área queimada.',
+  factCountries: {
+    text: 'países ou territórios tiveram detecções',
+    note: 'Perto de uma fronteira, uma detecção pode ser contada no país vizinho.',
+  },
+  factStrongestPlace: (power) => ({
+    text: 'local da detecção mais forte do dia',
+    note: `Ela chegou a ${power} no momento em que o satélite passou.`,
+  }),
+  factTopFive: {
+    text: 'das detecções estão em cinco países ou territórios',
+    note: 'A lista está na aba Países.',
+  },
+  factTropics: {
+    text: 'das detecções estão entre os trópicos',
+    note: 'É a faixa em volta do Equador, entre os trópicos de Câncer e de Capricórnio.',
+  },
+  factWest: {
+    text: 'das detecções estão a oeste de Greenwich',
+    note: 'Greenwich é a linha que divide a Terra em leste e oeste. As demais estão a leste.',
+  },
+  factNorth: (place) => ({
+    text: 'é a latitude da detecção mais ao norte',
+    note: place ? `País ou território mais próximo: ${place}.` : 'Fica fora dos países do mapa simplificado que usamos: no mar ou numa ilha pequena.',
+  }),
+  factSouthernmost: (place) => ({
+    text: 'é a latitude da detecção mais ao sul',
+    note: place ? `País ou território mais próximo: ${place}.` : 'Fica fora dos países do mapa simplificado que usamos: no mar ou numa ilha pequena.',
+  }),
+  factBusiestHour: (total, hour) => ({
+    text: 'é a hora com mais detecções',
+    note: `Foram ${total} entre ${hour}:00 e ${hour}:59. Isso depende de onde os satélites passaram.`,
+  }),
+  factTimes: (times) => `${times} vezes`,
+  factRatio: (power) => ({
+    text: 'a potência do meio: é a da detecção mais forte',
+    note: `O número é arredondado. A mais forte teve ${power}.`,
+  }),
+  factSquare: (place) => ({
+    text: 'detecções no quadrado mais cheio do mapa',
+    note: `Cada quadrado tem 1 grau de lado, cerca de 110 km no Equador.${place ? ` País ou território com mais delas: ${place}.` : ''}`,
+  }),
+  factOutside: {
+    text: 'detecções fora dos países do nosso mapa',
+    note: 'O mapa é simplificado. Elas estão no mar ou em ilhas pequenas que ele não mostra.',
+  },
   factPrevious: 'Curiosidade anterior',
   factNext: 'Próxima curiosidade',
   factMaxPower: {

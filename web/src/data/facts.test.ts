@@ -3,10 +3,10 @@ import { formatAge } from '../i18n/format'
 import { computeFacts } from './facts'
 import type { Hotspot } from './types'
 
-function spot(frp: number, lat: number, properties: Partial<Hotspot['properties']> = {}): Hotspot {
+function spot(frp: number, lat: number, properties: Partial<Hotspot['properties']> = {}, lon = 10): Hotspot {
   return {
     type: 'Feature',
-    geometry: { type: 'Point', coordinates: [10, lat] },
+    geometry: { type: 'Point', coordinates: [lon, lat] },
     properties: {
       frp,
       frpBand: 0,
@@ -22,9 +22,9 @@ function spot(frp: number, lat: number, properties: Partial<Hotspot['properties'
 test('facts are counted from the detections, with the same limits as the legend', () => {
   const facts = computeFacts([
     spot(4.9, -10, { dayNight: 'N' }),
-    spot(5, 0, { satellite: 'N21' }),
+    spot(5, 0, { satellite: 'N21', acquiredAt: '2026-12-22T03:10:00Z' }),
     spot(149.9, 20, { confidence: 'h' }),
-    spot(150, -30, { confidence: 'l' }),
+    spot(150, -30, { confidence: 'l' }, -70),
   ])
   expect(facts).toEqual({
     total: 4,
@@ -35,6 +35,9 @@ test('facts are counted from the detections, with the same limits as the legend'
     night: 1,
     highConfidence: 1,
     south: 2,
+    west: 1,
+    tropics: 3,
+    busiestHour: { hour: 21, total: 3 },
     n20: 3,
     n21: 1,
   })

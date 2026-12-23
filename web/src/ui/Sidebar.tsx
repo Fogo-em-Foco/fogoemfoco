@@ -1,10 +1,10 @@
-import { useEffect, useRef, type MouseEvent } from 'react'
+import { useEffect, useRef, type MouseEvent, useState } from 'react'
 import type { Selection } from '../data/day'
 import type { DataState } from '../data/useHotspots'
 import { pathFor, useLanguage } from '../i18n/language'
 import type { Language } from '../i18n/strings'
 import { Clocks } from './Clocks'
-import { DataFact } from './DataFact'
+import { DataFact, type FactsTab } from './DataFact'
 import { DataStatus } from './DataStatus'
 import { Legend } from './Legend'
 import { Timeline } from './Timeline'
@@ -81,6 +81,8 @@ export function Sidebar({ selection, today, data, onRetry, tracks, wind, open, o
   const openRef = useRef<HTMLButtonElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
   const toggledRef = useRef(false)
+  // Aqui, e não no cartão: trocar de dia mantém a aba aberta.
+  const [factsTab, setFactsTab] = useState<FactsTab>('facts')
 
   const status = <DataStatus selection={selection} today={today} data={data} onRetry={onRetry} />
 
@@ -150,7 +152,14 @@ export function Sidebar({ selection, today, data, onRetry, tracks, wind, open, o
             <Wind {...wind} />
           </div>
           {selection.kind === 'day' && data.status === 'ready' && (
-            <DataFact hotspots={data.hotspots} meta={data.meta} day={selection.day} isToday={selection.isToday} />
+            <DataFact
+              hotspots={data.hotspots}
+              meta={data.meta}
+              day={selection.day}
+              isToday={selection.isToday}
+              tab={factsTab}
+              onTab={setFactsTab}
+            />
           )}
         </div>
         <footer className="sidebar-footer">
