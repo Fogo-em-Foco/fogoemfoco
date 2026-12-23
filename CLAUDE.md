@@ -40,7 +40,7 @@ Run the smallest relevant checks for the change, but always the backend tests an
 - Author and committer: `euferds <153792770+euferds@users.noreply.github.com>`. No `Co-authored-by` trailer.
 - One branch per task (`feat/`, `fix/`, `chore/`, `docs/`), PR into `main`. The Integrator handles this.
 - Never force-push `main` or any shared branch. Rewriting local history needs the author's OK first.
-- Public README, commit messages, PR descriptions, and internal docs in English.
+- Public README, commit messages, PR descriptions, and internal docs in English; the study documents in `../docs` are in English and Portuguese.
 
 ## Workflow: Lead → Reviewer → Integrator
 
@@ -75,12 +75,13 @@ Subagents are reached through Claude Code's Task/Agent tool. The Lead is the mai
 
 ## Documentation map (local `../docs/`, not part of this repo)
 
+`docs/README.md` is the index. Study documents exist in Portuguese (`pt/`) and English (`en/`) with the same numbering: change both together, in plain words, and never state a gain that was not measured.
+
 | File | Content |
 |---|---|
-| `PROJECT.md` | Product intent and scope |
-| `ARCHITECTURE.md` | Stack, data flow, API contract, deploy |
-| `DATA-SOURCES.md` | Every outside source: what is used, limits and credits |
-| `optimizations/` | Performance decisions written for the author to study and explain in interviews: problem, measurements, options, choice |
-| `archive/` | V2 (SIPAM, Brazil only) versions of the documents, kept as history |
-| `DECISIONS.md` | Decision log: approved, proposed, superseded |
+| `en/1-project.md` to `en/6-interview.md` | Project, architecture, flows, data, short decisions, interview practice (Portuguese in `pt/`) |
+| `optimizations/en/`, `optimizations/pt/` | Performance notes: problem, measurements, options, choice, practice answer |
+| `diagrams/` | System design and flow drawings, made by `diagrams/build.py` |
+| `DECISIONS.md` | Full decision log: approved, proposed, superseded (English only) |
 | `LEARNING.md` | What the author wants to learn and their role in the flow |
+| `archive/` | Replaced documents, including V2 (SIPAM, Brazil only) |
