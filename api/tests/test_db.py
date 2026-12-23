@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 
@@ -154,3 +155,27 @@ def test_schema_does_not_touch_the_old_brazil_table() -> None:
     assert "daily_summary" not in "\n".join(
         line for line in db.SCHEMA_PATH.read_text(encoding="utf-8").splitlines() if not line.startswith("--")
     )
+
+
+def test_a_day_is_read_back_only_with_both_satellites() -> None:
+    async def scenario(store: PostgresStore):
+        await store.save_day(GOOD)
+        both = await store.raw_day(DAY)
+        await store.conn.execute("DELETE FROM raw_detections WHERE source = 'VIIRS_NOAA21_NRT'")
+        return both, await store.raw_day(DAY), await store.raw_day(DAY - timedelta(days=1))
+
+    assert with_store(scenario) == (GOOD.raw, None, None)
+
+
+def test_a_slow_read_gives_up_early_so_nasa_can_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(db, "DB_READ_TIMEOUT_SECONDS", 0.2)
+    monkeypatch.setattr(db, "RAW_DAY_SQL", "SELECT pg_sleep(5), %(day)s::date")
+
+    async def scenario(store: PostgresStore) -> bool:
+        with pytest.raises(TimeoutError):
+            await store.raw_day(DAY)
+        return store.alive
+
+    started = time.monotonic()
+    assert with_store(scenario) is False
+    assert time.monotonic() - started < 3

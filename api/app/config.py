@@ -37,10 +37,6 @@ USER_AGENT = "Fogo-em-Foco/0.1 (portfolio; contato via GitHub)"
 
 DEV_ORIGINS = ("http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173")
 
-# Histórico diário (#9). O dia é o civil de São Paulo, o mesmo fuso que a tela usa.
-HISTORY_TIME_ZONE = "America/Sao_Paulo"
-HISTORY_DEFAULT_DAYS = 30
-HISTORY_MAX_DAYS = 365
 DB_CONNECT_TIMEOUT_SECONDS = 5
 
 # Coleta diária global (V3, Fase 2), por dia UTC.
@@ -56,3 +52,5 @@ CRON_MAX_RECOVERED_DAYS = 4
 # o pior caso cabe no maxDuration de 300 s da função na Vercel.
 CRON_BUDGET_SECONDS = 130.0
 DB_OPERATION_TIMEOUT_SECONDS = 20.0
+# Leitura de um dia com alguém esperando na tela: passado isto, a FIRMS responde mais rápido.
+DB_READ_TIMEOUT_SECONDS = 6.0

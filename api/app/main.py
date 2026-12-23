@@ -1,8 +1,8 @@
 """Adaptador HTTP do Fogo-em-Foco.
 
 Buscar as detecções do mundo todo na NASA FIRMS, validar e entregar um GeoJSON para a
-tela. Um job diário guarda no Postgres o CSV bruto e os totais globais de cada dia UTC.
-``/api/historico`` ainda lê o resumo antigo do Brasil. Sem proxy de URL arbitrária.
+tela. Um job diário guarda no Postgres o CSV bruto e os totais globais de cada dia UTC; os
+dias passados saem desse CSV. Sem proxy de URL arbitrária.
 """
 from __future__ import annotations
 
@@ -31,20 +31,21 @@ from .config import (
     DEV_ORIGINS,
     FAILURE_TTL_SECONDS,
     FOCOS_MAX_DAYS,
-    HISTORY_DEFAULT_DAYS,
-    HISTORY_MAX_DAYS,
     MAX_HOURS,
     MIN_HOURS,
 )
 from .daily import run_daily
 from .db import DatabaseUnavailable, PostgresStore, connect
-from .firms import FirmsError, fetch_world
+from .firms import Detection, FirmsError, fetch_world, read_stored
 from .geojson import encode
-from .history import today_in_sao_paulo
 
 WEB_DIST = Path(__file__).resolve().parent.parent.parent / "web" / "dist"
 logger = logging.getLogger(__name__)
+CLOCK_SKEW = timedelta(minutes=5)
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# /en/20122026. Outros números e traços também abrem a página, que explica o formato certo.
+DAY_PAGE = re.compile(r"(en|pt)/[0-9-]+")
+SHARED_DAY = re.compile(r"[0-9]{8}")
 
 
 class State:
@@ -71,10 +72,32 @@ app.add_middleware(
 )
 
 
+async def _load_day(day: date, *, today: date) -> tuple[list[Detection], int]:
+    """Um dia passado vem do CSV guardado; hoje, ou um dia que falte no banco, da FIRMS."""
+    if day > today:
+        return [], 0  # relógio do visitante adiantado: o dia ainda não começou
+    if day == today:
+        return await fetch_world(day=day)
+    database_failed = False
+    try:
+        async with open_store() as store:
+            stored = await store.raw_day(day)
+        if stored is not None:
+            return await asyncio.to_thread(read_stored, stored)
+    except Exception as exc:  # noqa: BLE001 - sem o banco, a FIRMS ainda responde
+        database_failed = True
+        logger.warning("dia %s: banco indisponível (%s); usando a FIRMS", day, exc.__class__.__name__)
+    detections, invalid = await fetch_world(day=day)
+    if database_failed and not detections:
+        # Sem o banco não dá para afirmar que o dia não tem dados: é falha, não vazio.
+        raise FirmsError("banco indisponível e a FIRMS não devolveu detecções para o dia")
+    return detections, invalid
+
+
 async def _build(hours: int | None, day: date | None) -> bytes:
     now = datetime.now(timezone.utc)
     if day is not None:
-        detections, invalid = await fetch_world(day=day)
+        detections, invalid = await _load_day(day, today=now.date())
     else:
         start = now - timedelta(hours=hours or DEFAULT_HOURS)
         # A FIRMS só filtra por dia UTC: busca os dias que a janela toca e corta aqui.
@@ -118,8 +141,10 @@ def _parse_day(value: str) -> date:
         day = date.fromisoformat(value)
     except ValueError:
         raise HTTPException(status_code=422, detail="date deve ser YYYY-MM-DD") from None
-    today = datetime.now(timezone.utc).date()
-    if not today - timedelta(days=FOCOS_MAX_DAYS - 1) <= day <= today:
+    now = datetime.now(timezone.utc)
+    # O relógio de quem visita pode virar o dia um pouco antes do nosso.
+    latest = (now + CLOCK_SKEW).date()
+    if not now.date() - timedelta(days=FOCOS_MAX_DAYS - 1) <= day <= latest:
         raise HTTPException(status_code=422, detail=f"date deve estar nos últimos {FOCOS_MAX_DAYS} dias (UTC)")
     return day
 
@@ -166,47 +191,6 @@ async def cron_daily(authorization: str | None = Header(default=None)) -> JSONRe
     return JSONResponse(body, status_code=200 if any(r.status == "saved" for r in results) else 502)
 
 
-@app.get("/api/historico")
-async def historico(
-    dias: int = Query(default=HISTORY_DEFAULT_DAYS, ge=1, le=HISTORY_MAX_DAYS),
-) -> dict:
-    """Dias completos dentro dos últimos ``dias`` dias civis de São Paulo, em ordem crescente.
-
-    Sem cache: a consulta lê no máximo 365 linhas pequenas, e o job muda a tabela
-    uma vez por dia.
-    """
-    end = today_in_sao_paulo() - timedelta(days=1)
-    start = end - timedelta(days=dias - 1)
-    try:
-        async with open_store() as store:
-            rows = await store.complete_days(start, end)
-            last = await store.last_complete_date()
-    except DatabaseUnavailable as exc:
-        raise HTTPException(status_code=503, detail="histórico indisponível no momento") from exc
-    except Exception as exc:  # noqa: BLE001 - erro de consulta não pode derrubar o app
-        raise HTTPException(status_code=503, detail="histórico indisponível no momento") from exc
-
-    return {
-        "meta": {
-            "source": "SIPAM/CENSIPAM",
-            "generated_at": datetime.now(timezone.utc).isoformat(),
-            "days_requested": dias,
-            "last_complete_date": last.isoformat() if last else None,
-            "available_days": len(rows),
-        },
-        "days": [
-            {
-                "date": row["date"].isoformat(),
-                "total_detections": row["total_detections"],
-                "by_state": row["by_state"],
-                "by_frp_band": row["by_frp_band"],
-                "is_complete": row["is_complete"],
-            }
-            for row in rows
-        ],
-    }
-
-
 @app.get("/api/config")
 async def config() -> JSONResponse:
     """Token público do Mapbox, que o navegador precisa ver. ``null`` se não houver."""
@@ -227,12 +211,25 @@ async def root() -> RedirectResponse | dict:
 
 
 class SiteFiles(StaticFiles):
-    """Páginas HTML sempre vão inteiras; o resto segue o padrão do Starlette.
+    """O site: uma página por idioma, também nos endereços com data.
+
+    Páginas HTML sempre vão inteiras; o resto segue o padrão do Starlette.
 
     O ETag do Starlette vem só da data e do tamanho do arquivo. Na Vercel a data é a mesma em todo
     deploy, e o HTML de duas versões costuma ter o mesmo tamanho: o navegador recebia 304 e ficava
     com a página antiga, que aponta para arquivos que não existem mais.
     """
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        if SHARED_DAY.fullmatch(path):
+            return RedirectResponse(f"/en/{path}")
+        return await super().get_response(path, scope)
+
+    def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
+        # A mesma página serve qualquer dia: quem lê a data na URL é a tela.
+        if DAY_PAGE.fullmatch(path):
+            path = f"{path[:2]}/index.html"
+        return super().lookup_path(path)
 
     def file_response(
         self, full_path: PathLike, stat_result: os.stat_result, scope: Scope, status_code: int = 200

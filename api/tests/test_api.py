@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import gzip
 import os
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -181,3 +183,118 @@ def test_a_new_page_replaces_the_cached_one_even_with_the_same_size_and_date(tmp
     publish("main-BBBB.js")
     second = client.get("/pt/", headers={"If-None-Match": old["etag"], "If-Modified-Since": old["last-modified"]})
     assert (second.status_code, second.text) == (200, "main-BBBB.js")
+
+
+CSV = {
+    source: (FIXTURES / name).read_text(encoding="utf-8")
+    for source, name in (
+        ("VIIRS_NOAA20_NRT", "firms_noaa20_sample.csv"),
+        ("VIIRS_NOAA21_NRT", "firms_noaa21_sample.csv"),
+    )
+}
+
+
+def use_store(monkeypatch: pytest.MonkeyPatch, raw: dict[str, bytes] | None, *, broken: bool = False) -> list:
+    asked: list = []
+
+    class Store:
+        async def raw_day(self, day):
+            asked.append(day)
+            return raw
+
+    @asynccontextmanager
+    async def fake_open():
+        if broken:
+            raise RuntimeError("sem banco")
+        yield Store()
+
+    monkeypatch.setattr(main_module, "open_store", fake_open)
+    return asked
+
+
+def get_day(day) -> tuple[int, dict]:
+    with TestClient(main_module.app) as client:
+        response = client.get("/api/focos", params={"date": day.isoformat()})
+    return response.status_code, response.json()
+
+
+def test_a_past_day_comes_from_the_stored_csv(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = use_fetch(monkeypatch, [])
+    asked = use_store(monkeypatch, {source: gzip.compress(text.encode()) for source, text in CSV.items()})
+    day = today() - timedelta(days=5)
+    status, body = get_day(day)
+    assert (status, asked, calls) == (200, [day], [])
+    assert body["meta"]["total"] == len(sample())
+    times = [feature["properties"]["acquiredAt"] for feature in body["features"]]
+    assert times == sorted(times)
+
+
+def test_today_never_comes_from_the_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = use_fetch(monkeypatch, sample())
+    asked = use_store(monkeypatch, None)
+    assert get_day(today())[0] == 200
+    assert (asked, calls) == ([], [{"day": today()}])
+
+
+@pytest.mark.parametrize("broken", [False, True])
+def test_a_day_missing_from_the_database_comes_from_nasa(monkeypatch: pytest.MonkeyPatch, broken: bool) -> None:
+    calls = use_fetch(monkeypatch, sample())
+    use_store(monkeypatch, None, broken=broken)
+    day = today() - timedelta(days=1)
+    status, body = get_day(day)
+    assert (status, calls, body["meta"]["total"]) == (200, [{"day": day}], len(sample()))
+
+
+def test_empty_is_only_said_when_the_database_answered(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_fetch(monkeypatch, [])
+    day = today() - timedelta(days=2)
+    use_store(monkeypatch, None)
+    status, body = get_day(day)
+    assert (status, body["meta"]["total"]) == (200, 0)
+    use_store(monkeypatch, None, broken=True)
+    assert get_day(day)[0] == 503
+
+
+def test_the_old_brazil_history_is_gone() -> None:
+    with TestClient(main_module.app) as client:
+        assert client.get("/api/historico").status_code == 404
+
+
+def test_day_addresses_open_the_page_of_each_language(tmp_path: Path) -> None:
+    for language in ("en", "pt"):
+        (tmp_path / language).mkdir()
+        (tmp_path / language / "index.html").write_text(f"page {language}")
+    client = TestClient(Starlette(routes=[Mount("/", main_module.SiteFiles(directory=tmp_path, html=True))]))
+    for path, text in {
+        "/en/": "page en",
+        "/pt/20122026": "page pt",
+        "/en/20122026/": "page en",
+        "/pt/20-12-2026": "page pt",
+    }.items():
+        response = client.get(path)
+        assert (response.status_code, response.text) == (200, text), path
+        assert response.headers["cache-control"] == "no-cache"
+    shared = client.get("/20122026", follow_redirects=False)
+    assert (shared.status_code, shared.headers["location"]) == (307, "/en/20122026")
+    for path in ("/en/nothing", "/2012", "/fr/20122026", "/en/20122026/x"):
+        assert client.get(path, follow_redirects=False).status_code == 404, path
+
+
+@pytest.mark.parametrize(("minutes_left", "status"), [(3, 200), (30, 422)])
+def test_a_visitor_clock_slightly_ahead_opens_an_empty_new_day(
+    monkeypatch: pytest.MonkeyPatch, minutes_left: int, status: int
+) -> None:
+    tomorrow = today() + timedelta(days=1)
+    midnight = datetime(tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=timezone.utc)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return midnight - timedelta(minutes=minutes_left)
+
+    calls = use_fetch(monkeypatch, sample())
+    monkeypatch.setattr(main_module, "datetime", Clock)
+    answered, body = get_day(tomorrow)
+    assert (answered, calls) == (status, [])
+    if status == 200:
+        assert body["meta"]["total"] == 0

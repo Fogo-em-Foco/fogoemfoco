@@ -1,4 +1,4 @@
-"""Acesso ao Postgres (Supabase): coleta diária global e histórico antigo do Brasil. Só o backend fala com o banco.
+"""Acesso ao Postgres (Supabase): coleta diária global e leitura dos dias guardados. Só o backend fala com o banco.
 
 Conexão pelo pooler do Supabase em transaction mode (porta 6543): o PgBouncer não
 suporta prepared statements, por isso ``prepare_threshold=None``. Uma conexão por
@@ -18,7 +18,13 @@ from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .config import CRON_LOOKBACK_DAYS, DB_CONNECT_TIMEOUT_SECONDS, DB_OPERATION_TIMEOUT_SECONDS
+from .config import (
+    CRON_LOOKBACK_DAYS,
+    DB_CONNECT_TIMEOUT_SECONDS,
+    DB_OPERATION_TIMEOUT_SECONDS,
+    DB_READ_TIMEOUT_SECONDS,
+    FIRMS_SOURCES,
+)
 from .daily import GlobalDay, looks_incomplete
 
 T = TypeVar("T")
@@ -64,14 +70,7 @@ STORED_DAY_SQL = "SELECT by_satellite FROM daily_global WHERE day = %(day)s FOR 
 
 PURGE_RAW_SQL = "DELETE FROM raw_detections WHERE day < %(before)s"
 
-RANGE_SQL = """
-SELECT date, total_detections, by_state, by_frp_band, is_complete
-FROM daily_summary
-WHERE is_complete AND date >= %(start)s AND date <= %(end)s
-ORDER BY date
-"""
-
-LAST_COMPLETE_SQL = "SELECT max(date) AS last FROM daily_summary WHERE is_complete"
+RAW_DAY_SQL = "SELECT source, csv_gz FROM raw_detections WHERE day = %(day)s"
 
 
 class DatabaseUnavailable(RuntimeError):
@@ -129,7 +128,7 @@ async def connect(url: str | None = None) -> AsyncIterator[psycopg.AsyncConnecti
 
 
 class PostgresStore:
-    """Implementa ``DailyStore`` e a leitura do histórico antigo sobre uma conexão aberta."""
+    """Implementa ``DailyStore`` e a leitura de um dia sobre uma conexão aberta."""
 
     def __init__(self, conn: psycopg.AsyncConnection) -> None:
         self.conn = conn
@@ -138,14 +137,16 @@ class PostgresStore:
     def alive(self) -> bool:
         return not self.conn.closed
 
-    async def _limited(self, operation: Coroutine[Any, Any, T]) -> T:
+    async def _limited(
+        self, operation: Coroutine[Any, Any, T], timeout: float | None = None, grace: float = 5
+    ) -> T:
         """Prazo rígido. Se estourar, a conexão é fechada e o servidor desfaz a transação."""
         task = asyncio.ensure_future(operation)
-        done, _ = await asyncio.wait({task}, timeout=DB_OPERATION_TIMEOUT_SECONDS)
+        done, _ = await asyncio.wait({task}, timeout=timeout or DB_OPERATION_TIMEOUT_SECONDS)
         if not done:
             task.cancel()
             # O psycopg ainda tenta avisar o servidor; numa rede parada, não esperar por isso.
-            await asyncio.wait({task}, timeout=5)
+            await asyncio.wait({task}, timeout=grace)
             await self.conn.close()
             raise TimeoutError("prazo do banco esgotado")
         return task.result()
@@ -187,14 +188,16 @@ class PostgresStore:
 
         return await self._limited(delete())
 
-    async def complete_days(self, start: date, end: date) -> list[dict]:
-        cursor = await self.conn.execute(RANGE_SQL, {"start": start, "end": end})
-        return list(await cursor.fetchall())
+    async def raw_day(self, day: date) -> dict[str, bytes] | None:
+        """O CSV guardado de cada satélite, ou ``None`` se faltar algum: meio dia não serve."""
 
-    async def last_complete_date(self) -> date | None:
-        cursor = await self.conn.execute(LAST_COMPLETE_SQL)
-        row = await cursor.fetchone()
-        return row["last"] if row else None
+        async def query() -> dict[str, bytes]:
+            # Binário: em texto, cada byte do CSV comprimido viajaria como dois.
+            cursor = await self.conn.execute(RAW_DAY_SQL, {"day": day}, binary=True)
+            return {row["source"]: bytes(row["csv_gz"]) for row in await cursor.fetchall()}
+
+        stored = await self._limited(query(), DB_READ_TIMEOUT_SECONDS, grace=0.5)
+        return stored if all(source in stored for source in FIRMS_SOURCES) else None
 
     async def apply_schema(self) -> None:
         async with self.conn.transaction():
