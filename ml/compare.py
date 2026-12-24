@@ -24,9 +24,10 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from hexes import Hexes, features, load
+from hexes import load
 from history import DATA
 from model import SEED, calibration, incomplete, pr_auc, precision_at
+from app.forecast_inputs import Hexes, features  # isort: skip
 
 MONTHS = ["2026-02", "2026-05", "2026-08", "2026-11"]
 REFERENCES = {"yesterday": 1, "last_7_days": 7, "last_30_days": 30}
