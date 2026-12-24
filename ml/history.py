@@ -22,6 +22,7 @@ import os
 import sys
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -99,15 +100,15 @@ def cell_of(latitude: float, longitude: float) -> int:
     return row * COLUMNS + math.floor((longitude + 180) / CELL_DEGREES) % COLUMNS
 
 
-def count_cells(text: str, window: Window) -> tuple[dict[tuple[date, int], tuple[int, float]], int]:
+def count_cells(text: str, window: Window, cell_of: Callable[[float, float], int] = cell_of) -> tuple[dict[tuple[date, int], tuple[int, float]], int]:
     """(dia, quadrado) -> (detecções, maior FRP), e as linhas inválidas. Formato inesperado é erro."""
     try:
-        return _count_cells(text, window)
+        return _count_cells(text, window, cell_of)
     except csv.Error:
         raise HistoryError(f"{window.source} {window.start}: a FIRMS devolveu um formato inesperado") from None
 
 
-def _count_cells(text: str, window: Window) -> tuple[dict[tuple[date, int], tuple[int, float]], int]:
+def _count_cells(text: str, window: Window, cell_of: Callable[[float, float], int]) -> tuple[dict[tuple[date, int], tuple[int, float]], int]:
     reader = csv.reader(io.StringIO(text))
     position = {name: index for index, name in enumerate(next(reader, ()))}
     # A FIRMS também manda avisos em texto puro: sem o cabeçalho certo, não é dado.
