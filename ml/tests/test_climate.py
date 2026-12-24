@@ -7,8 +7,10 @@ import numpy as np
 import pytest
 
 import weather
-from climate import WEATHER, Weather, verdict
-from weather import CLOUDS, FIELDS, RAIN, READERS, STEPS, WeatherError, at_points, ranges, summarize
+from climate import verdict
+from app import forecast_weather  # isort: skip
+from app.forecast_inputs import WEATHER, Weather  # isort: skip
+from app.forecast_weather import CLOUDS, FIELDS, RAIN, READERS, STEPS, WeatherError, at_points, ranges, summarize  # isort: skip
 
 START = date(2025, 1, 1)
 
@@ -73,7 +75,7 @@ def fake_day(monkeypatch: pytest.MonkeyPatch, change=lambda position, answer: an
         start = end - timedelta(hours=6) if reader in (RAIN, CLOUDS) else end
         return change(position, (np.full((2, 2), float(levels[order][moment])), RUN, start, end))
 
-    monkeypatch.setattr(weather, "read_field", read)
+    monkeypatch.setattr(forecast_weather, "read_field", read)
     data = b"".join(b"GRIB" + bytes(4) + struct.pack(">Q", 17) + bytes([n]) for n in range(fields))
     return summarize(data, RUN.date())
 

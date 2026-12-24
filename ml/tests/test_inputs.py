@@ -5,9 +5,10 @@ from datetime import date
 import numpy as np
 import pytest
 
-from climate import WEATHER, Weather
-from hexes import FEATURES, build, features, hex_of
-from inputs import CLOUDS, HISTORY, NAMES, clouds, dry_air, history, verdict
+from inputs import verdict
+from app.forecast_inputs import (  # isort: skip
+    CLOUDS, FEATURES, HISTORY, NAMES, WEATHER, Weather, build, clouds, dry_air, features, hex_of, history, inputs,
+)  # fmt: skip
 
 START = date(2024, 12, 21)
 DAYS = 420
@@ -22,7 +23,7 @@ def make(seed: int = 1, until: int = DAYS):
     day = np.concatenate([days[days <= until], late[late > until]])
     cell = np.concatenate([cells[days <= until], late_cells[late > until]])
     ones = np.ones(len(day), np.float32)
-    grid = build(START, DAYS, day, CELLS[cell], ones, ones, date(2025, 1, 20))
+    grid = build(START, DAYS, day, CELLS[cell], ones, ones, CELLS)
     values = {}
     for name in ("temperature", "humidity", "wind", "rain", "cloud_mean", "cloud_max", "cloud_min"):
         field = rng.random((DAYS, 2)).astype(np.float32) * 40
@@ -71,6 +72,7 @@ def test_every_input_has_a_name() -> None:
     grid, weather = make()
     parts = [features(grid, 100), weather.features(100), clouds(weather, 100), history(grid, weather, 100)]
     assert [part.shape[1] for part in parts] == [len(FEATURES), len(WEATHER), len(CLOUDS), len(HISTORY)]
+    assert np.array_equal(inputs(grid, weather, 100), np.concatenate(parts, axis=1))
     assert len(set(NAMES)) == len(NAMES) == 38
 
 

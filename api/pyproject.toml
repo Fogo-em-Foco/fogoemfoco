@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.168.1",
+    "h3>=4.5",
     "httpx>=0.29.0",
     "numpy>=2.5",
     "psycopg[binary]>=3.2",

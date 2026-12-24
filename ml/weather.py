@@ -9,11 +9,10 @@ tempo que de fato aconteceu: isso seria usar o futuro. O depósito é público e
 from __future__ import annotations
 
 import argparse
-import struct
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from functools import partial
 from pathlib import Path
 
@@ -23,53 +22,21 @@ import numpy as np
 
 from history import DATA, START
 
-# O mesmo leitor do site, para o treino e o uso diário lerem igual.
+# As mesmas contas do servidor, para o treino e o uso diário lerem igual.
 sys.path.append(str(Path(__file__).resolve().parents[1] / "api"))
-from app.gfs import CLOUDS, HUMIDITY, RAIN, TEMPERATURE, WIND_EAST, WIND_NORTH, read_field  # noqa: E402
+from app.forecast_inputs import CLOUDY, DAILY  # noqa: E402
+from app.forecast_weather import RUN_HOUR, STEPS, WeatherError, ranges, weather_of  # noqa: E402
 
 FOLDER = DATA / "weather"
 BASE_URL = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
-RUN_HOUR = 18
-STEPS = (12, 18, 24, 30)  # 06, 12, 18 e 24 h UTC do dia previsto; chuva e nuvens são das 6 h anteriores
-FIELDS = (
-    "TMP:2 m above ground:{end} hour fcst",
-    "RH:2 m above ground:{end} hour fcst",
-    "UGRD:10 m above ground:{end} hour fcst",
-    "VGRD:10 m above ground:{end} hour fcst",
-    "APCP:surface:{start}-{end} hour acc fcst",
-    "TCDC:entire atmosphere:{start}-{end} hour ave fcst",
-)
-READERS = (TEMPERATURE, HUMIDITY, WIND_EAST, WIND_NORTH, RAIN, CLOUDS)  # na ordem de FIELDS
-DAILY = ("temperature", "humidity", "wind", "rain")
-CLOUDY = ("cloud_mean", "cloud_max", "cloud_min")
-POINTS_PER_DEGREE = 2
 # A última rodada prevê 2026-12-20. As seguintes são dos dias do teste final, que ninguém olha antes.
 LAST_RUN = date(2026, 12, 19)
 THREADS = 8
 RETRIES = 4
 
 
-class WeatherError(RuntimeError):
-    pass
-
-
 def path_of(run: date) -> Path:
     return FOLDER / f"{run:%Y%m%d}.grib2"
-
-
-def ranges(index: str, step: int) -> list[tuple[int, int]]:
-    """Primeiro e último byte de cada campo, na ordem de ``FIELDS``."""
-    lines = [line.split(":") for line in index.strip().splitlines()]
-    names = [":".join(parts[3:6]) for parts in lines]
-    found = []
-    for field in FIELDS:
-        name = field.format(start=step - 6, end=step)
-        places = [i for i, other in enumerate(names) if other == name]
-        # A chuva desde o começo da rodada às vezes tem o mesmo nome da de 6 horas; aqui não pode.
-        if len(places) != 1 or places[0] + 1 >= len(lines):
-            raise WeatherError(f"índice inesperado: {name}")
-        found.append((int(lines[places[0]][1]), int(lines[places[0] + 1][1]) - 1))
-    return found
 
 
 def _get(client: httpx.Client, url: str, span: tuple[int, int] | None = None) -> bytes:
@@ -123,51 +90,8 @@ def download() -> int:
     return 1 if failed else 0
 
 
-def split(data: bytes) -> list[bytes]:
-    messages, at = [], 0
-    while at < len(data):
-        length = struct.unpack_from(">Q", data, at + 8)[0]
-        if length < 16:
-            raise WeatherError("arquivo inesperado")
-        messages.append(data[at : at + length])
-        at += length
-    return messages
-
-
-def summarize(data: bytes, run: date) -> np.ndarray:
-    """[campo, latitude, longitude] do dia previsto: temperatura máxima (°C), umidade mínima (%),
-    vento máximo (m/s), chuva total (mm) e nuvens (%: média, maior e menor), a partir de quatro horários."""
-    start = datetime(run.year, run.month, run.day, RUN_HOUR, tzinfo=timezone.utc)
-    messages = split(data)
-    if len(messages) != len(STEPS) * len(READERS):
-        raise WeatherError(f"{run}: número de campos inesperado")
-    hours = []
-    for position, message in enumerate(messages):
-        step, reader = STEPS[position // len(READERS)], READERS[position % len(READERS)]
-        values, made, begin, end = read_field(message, reader)
-        if made != start or end != start + timedelta(hours=step) or (end - begin) != timedelta(hours=6 if reader.over is not None else 0):
-            raise WeatherError(f"{run}: horário inesperado")
-        hours.append(values)
-    temperature, humidity, east, north, rain, clouds = (np.stack(hours[i :: len(READERS)]) for i in range(len(READERS)))
-    sky = clouds.mean(0), clouds.max(0), clouds.min(0)
-    return np.stack([temperature.max(0) - 273.15, humidity.min(0), np.hypot(east, north).max(0), rain.sum(0), *sky])
-
-
-def at_points(grids: np.ndarray, latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
-    """[campo, ponto], pela média ponderada dos quatro pontos da grade em volta."""
-    y = (90 - latitude) * POINTS_PER_DEGREE
-    x = (longitude % 360) * POINTS_PER_DEGREE
-    top = np.minimum(y.astype(int), grids.shape[1] - 2)
-    left = x.astype(int) % grids.shape[2]
-    right = (left + 1) % grids.shape[2]
-    down, across = y - top, x - np.floor(x)
-    upper = grids[:, top, left] * (1 - across) + grids[:, top, right] * across
-    lower = grids[:, top + 1, left] * (1 - across) + grids[:, top + 1, right] * across
-    return upper * (1 - down) + lower * down
-
-
 def _day(run: date, latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
-    return at_points(summarize(path_of(run).read_bytes(), run), latitude, longitude).astype(np.float32)
+    return weather_of(path_of(run).read_bytes(), run, latitude, longitude)
 
 
 def aggregate() -> int:

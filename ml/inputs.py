@@ -13,46 +13,18 @@ import sys
 
 import numpy as np
 
-from climate import WEATHER, Weather, load_weather, trial
+from climate import load_weather, trial
 from compare import MONTHS, REFERENCES, find_openmp, gain, periods
-from hexes import FEATURES, Hexes, features, load
+from hexes import load
 from history import DATA
+from app import forecast_inputs  # isort: skip
+from app.forecast_inputs import CLOUDS, FEATURES, NAMES, WEATHER  # isort: skip
 
-HISTORY = ["often_60", "often_always", "dry_air_next", "temperature_7", "humidity_7"]
-CLOUDS = ["cloud_next", "cloud_next_max", "cloud_next_min", "cloud_today", "cloud_7"]
-NAMES = [*FEATURES, *WEATHER, *CLOUDS, *HISTORY]
 SEEDS = (1, 2, 3)
 # Limites fixados antes dos resultados das nuvens; as três sementes, depois (DEC-040).
 MIN_CHANGE = 0.003
 MIN_MONTHS = 3
 STEPS = [("weather", "clouds"), ("clouds", "history")]
-
-
-def dry_air(temperature: np.ndarray, humidity: np.ndarray) -> np.ndarray:
-    """Déficit de pressão de vapor (kPa): quanta água o ar ainda aceita. Fórmula de Tetens."""
-    return 0.6108 * np.exp(17.27 * temperature / (temperature + 237.3)) * (1 - humidity / 100)
-
-
-def history(grid: Hexes, weather: Weather, d: int) -> np.ndarray:
-    """Nada depois de ``d``, a não ser a previsão já emitida para d+1, que está na linha ``d`` do clima."""
-    temperature, humidity = weather.values["temperature"], weather.values["humidity"]
-    return np.stack(
-        [
-            grid.window("active", d, 60) / min(60, d + 1),
-            grid.window("active", d, d + 1) / (d + 1),
-            dry_air(temperature[d], humidity[d]),
-            temperature[max(d - 7, 0) : d].mean(axis=0),
-            humidity[max(d - 7, 0) : d].mean(axis=0),
-        ],
-        axis=1,
-    ).astype(np.float32)
-
-
-def clouds(weather: Weather, d: int) -> np.ndarray:
-    """Céu previsto para d+1, e o que se previa, na véspera, para hoje e para a última semana."""
-    mean = weather.values["cloud_mean"]
-    tomorrow = [mean[d], weather.values["cloud_max"][d], weather.values["cloud_min"][d]]
-    return np.stack([*tomorrow, mean[d - 1], mean[max(d - 7, 0) : d].mean(axis=0)], axis=1).astype(np.float32)
 
 
 def run(month: str) -> dict:
@@ -62,7 +34,7 @@ def run(month: str) -> dict:
     return trial(
         month,
         grid,
-        lambda d: np.concatenate([features(grid, d), weather.features(d), clouds(weather, d), history(grid, weather, d)], axis=1),
+        lambda d: forecast_inputs.inputs(grid, weather, d),
         NAMES,
         {"weather": before, "clouds": before + len(CLOUDS), "history": len(NAMES)},
         SEEDS,

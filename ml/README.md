@@ -8,6 +8,8 @@ This folder is not part of the site. It is never deployed and does not touch the
 
 **Second phase:** the same detections in H3 hexagons, with LightGBM. Step 1 is in [COMPARISON.md](COMPARISON.md). Step 2 adds NOAA's weather forecast, which helps clearly: [WEATHER.md](WEATHER.md). Step 3 adds the cloud forecast and a longer history, and compares every test so far: [INPUTS.md](INPUTS.md).
 
+**Frozen model:** `freeze.py` trained the chosen model once more, up to 2026-11-20, and calibrated it on the 30 days after that. The file `api/data/forecast-model.npz` holds the trees, the calibration, the 60,585 hexagons and how many days each one was active; no raw detections. It does not change before the final test. The inputs are calculated by `api/app/forecast_inputs.py`, for training and for the daily forecast alike, and the trees run with numpy alone, with the same result as LightGBM.
+
 ## Data
 
 - NOAA-20 and NOAA-21 (VIIRS), 2024-12-21 to 2026-12-20, from the FIRMS area API in windows of up to 5 days.
@@ -48,6 +50,7 @@ uv run python weather.py download    # second phase: weather forecasts, about 4 
 uv run python weather.py aggregate   # second phase: weather of each hexagon and day
 uv run python climate.py 2026-02     # second phase: the model with and without weather
 uv run python inputs.py 2026-02      # second phase: clouds and longer history, one at a time
+uv run python freeze.py              # writes the model the server uses; refuses to run twice
 uv run pytest -q                     # no key, network or data needed
 ```
 

@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 from compare import MONTHS, periods, rows
-from hexes import FEATURES, RESOLUTION, build, features, hex_of, neighbours
+from hexes import known
+from app.forecast_inputs import FEATURES, RESOLUTION, build, features, hex_of, neighbours  # isort: skip
 
 START = date(2025, 1, 1)
 CENTRE = hex_of(-10.0, -50.0)
@@ -21,7 +22,7 @@ def world(days: int = 60, seed: int = 0) -> tuple[np.ndarray, np.ndarray, np.nda
 
 
 def make(columns: tuple[np.ndarray, ...], days: int = 60):
-    return build(START, days, *columns, START + timedelta(days=40))
+    return build(START, days, *columns, known(columns[0], columns[1], 40))
 
 
 def test_the_date_line_and_the_poles_have_a_hexagon() -> None:

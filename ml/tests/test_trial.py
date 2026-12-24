@@ -11,7 +11,7 @@ from sklearn.linear_model import LogisticRegression
 
 import climate
 from climate import sample, trial
-from hexes import build, features, hex_of
+from app.forecast_inputs import build, features, hex_of  # isort: skip
 
 
 class Simple(LogisticRegression):
@@ -35,7 +35,7 @@ def grid():
     often = rng.random(len(cells)) * 0.8
     day, cell = np.nonzero(rng.random((DAYS, len(cells))) < often)
     ones = np.ones(len(day), np.float32)
-    return build(START, DAYS, day, cells[cell], ones, ones, date(2025, 2, 1))
+    return build(START, DAYS, day, cells[cell], ones, ones, cells)
 
 
 def test_the_answer_is_the_next_day(grid) -> None:

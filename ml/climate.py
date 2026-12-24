@@ -16,50 +16,15 @@ import numpy as np
 from sklearn.isotonic import IsotonicRegression
 
 from compare import LIGHTGBM, MONTHS, REFERENCES, ROWS_FOR_TRAINING, THREADS, find_openmp, gain, measure, periods, rows
-from hexes import FEATURES, Hexes, features, load
+from hexes import load
 from history import DATA
 from model import SEED, incomplete, pr_auc
-from weather import CLOUDY, DAILY
+from app.forecast_inputs import CLOUDY, DAILY, FEATURES, WEATHER, Hexes, Weather, features  # isort: skip
 
-WEATHER = ["temperature_next", "humidity_next", "wind_next", "rain_next", "rain_7", "rain_30", "dry_days"]
 # Quando o clima conta como ajuda: fixado antes de qualquer resultado com clima (DEC-038).
 MIN_CHANGE = 0.01  # PR-AUC, em média
 MIN_MONTHS = 3
-WET_DAY = 1.0  # mm
-DRY_CAP = 60
 CHOSEN = LIGHTGBM["lightgbm_31"]
-
-
-class Weather:
-    """[dia, hexágono]. A linha d vem da rodada do dia d e fala do dia d+1."""
-
-    def __init__(self, start: date, values: dict[str, np.ndarray]) -> None:
-        self.start, self.values = start, values
-        rain = values["rain"]
-        self.rain = np.zeros((len(rain) + 1, rain.shape[1]), np.float32)
-        np.cumsum(rain, axis=0, dtype=np.float32, out=self.rain[1:])
-        self.dry = np.empty(rain.shape, np.uint8)
-        last = np.full(rain.shape[1], DRY_CAP, np.uint8)
-        for d, today in enumerate(rain):
-            last = np.where(today >= WET_DAY, 0, np.minimum(last + 1, DRY_CAP)).astype(np.uint8)
-            self.dry[d] = last
-
-    def features(self, d: int) -> np.ndarray:
-        """No fim do dia ``d``: a previsão para d+1 e a chuva prevista, na véspera de cada um, até d.
-
-        A linha d-1 fala do dia d; por isso o passado para nela. "Dias sem chuva" começa em 60, então
-        nas primeiras semanas quer dizer "nenhuma chuva vista ainda"."""
-        if d < 1:
-            raise ValueError("não há previsão anterior ao primeiro dia")
-        return np.stack(
-            [
-                *(self.values[name][d] for name in DAILY),
-                self.rain[d] - self.rain[max(d - 7, 0)],
-                self.rain[d] - self.rain[max(d - 30, 0)],
-                self.dry[d - 1],
-            ],
-            axis=1,
-        ).astype(np.float32)
 
 
 def load_weather(cells: np.ndarray, start: date) -> Weather:

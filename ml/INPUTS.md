@@ -4,7 +4,7 @@ The same LightGBM, [H3 hexagons](COMPARISON.md) and four months as the [weather 
 
 ## Answer
 
-**Two groups help and went in: the cloud forecast, and a better use of the data we already had.** The other ideas did not pass the rule. The chosen model beats the best simple rule by 10.5%, 18.8%, 8.9% and 16.5% in the four months, against 8.6%, 16.3%, 7.8% and 14.6% before this step.
+**Two groups help and went in: the cloud forecast, and a better use of the data we already had.** The other ideas did not pass the rule. The chosen model beats the best simple rule by 10.5%, 18.8%, 8.9% and 16.5% in the four months, against 8.6%, 16.3%, 7.8% and 14.5% before this step.
 
 It is chosen, not approved. Only the final test decides, on days nobody has analyzed (2026-12-21 to 2027-02-14, used once).
 
@@ -32,13 +32,13 @@ Averages of three samples of the training rows. PR-AUC, higher is better:
 | 2026-02 | 0.735 | 0.797 | 0.807 | 0.811 | 8.6% | 10.5% |
 | 2026-05 | 0.616 | 0.717 | 0.727 | 0.732 | 16.3% | 18.8% |
 | 2026-08 | 0.757 | 0.816 | 0.821 | 0.824 | 7.8% | 8.9% |
-| 2026-11 | 0.668 | 0.765 | 0.774 | 0.779 | 14.6% | 16.5% |
+| 2026-11 | 0.668 | 0.765 | 0.774 | 0.779 | 14.5% | 16.5% |
 
 | Rule | Needed | Clouds, over weather | History and dry air, over clouds |
 |---|---|---:|---:|
-| Average change in PR-AUC | at least +0.3% | +1.07% | +0.58% |
+| Average change in PR-AUC | at least +0.3% | +1.10% | +0.58% |
 | Better months | 3 of 4 | 4 of 4 | 4 of 4 |
-| Quiet hexagons | not worse | +5.0% | +7.3% |
+| Quiet hexagons | not worse | +5.2% | +7.2% |
 
 - **By day** (not part of the rule): clouds better on 119 of 120 days, history on 120 of 120.
 - **New activity:** in quiet hexagons, with no detection in the last 7 days, hits among the 500 best guesses of each day went from about 25% to 27%. It is still wrong almost 3 times out of 4.
@@ -79,6 +79,7 @@ Two things changed because of this, **after** seeing results: every month now us
 
 ## What to be careful about
 
+- **Measured twice.** Freezing the model brought two small precision fixes (64-bit sums and weather rounded to 2 decimals). The four months were then measured again, and the results of the three steps above (weather, clouds, history) are the new ones. The ideas left out were not measured again. The gains of the chosen model did not change (10.5%, 18.8%, 8.9% and 16.5%). In the other steps only small decimals moved: the change from clouds, for example, went from +1.07% to +1.10%.
 - **Clouds do not say whether there is fire.** They hide it from the satellite. The model predicts detections, so this is a fair clue, but a low probability under clouds does not mean that there is no fire.
 - **Many ideas, same four months.** The more ideas are tried, the more likely it is that one looks good by luck. That is why the search stopped here and why the final test uses days nobody analyzed.
 - **The rule was completed along the way.** The history group had been seen in two months before the rule was written, and clouds were separated from the other GFS fields after a first result.
