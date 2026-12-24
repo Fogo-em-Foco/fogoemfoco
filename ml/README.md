@@ -9,6 +9,7 @@ This folder is not part of the site. It is never deployed and does not touch the
 - NOAA-20 and NOAA-21 (VIIRS), 2024-12-21 to 2026-12-20, from the FIRMS area API in windows of up to 5 days.
 - Up to 2026-09-30, the final version (`_SP`). After that, the near real-time one (`_NRT`), which the site uses.
 - Added up in 0.5 degree cells per UTC day: number of detections and highest FRP. Only active cells are kept.
+- Result: 74,060,734 detections (37,786,325 from NOAA-20 and 36,274,409 from NOAA-21) in 730 days, 4,902,219 active cell-days in 45,665 different cells, and 2 invalid lines. Two days are incomplete: 2025-09-18 (NOAA-21) and 2026-10-12 (NOAA-20). No longer outage: the ratio between the satellites stays near 1.04 in every two weeks.
 - Known limits: some days have partial satellite coverage, listed by `aggregate` in `incomplete_days.csv` (a satellite below half of what the days around or the other satellite suggest). The same heat can be counted by both satellites.
 
 **Do both versions count the same?** NOAA-21, seven windows of 5 days (`compare_versions.py`):
