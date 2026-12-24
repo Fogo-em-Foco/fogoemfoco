@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from app.gfs import HUMIDITY, RAIN, TEMPERATURE, WIND_EAST, GribError, read_field
+from app.gfs import CLOUDS, HUMIDITY, RAIN, TEMPERATURE, WIND_EAST, GribError, read_field
 
 FIXTURES = Path(__file__).parent / "fixtures"
 OFFICIAL = json.loads((FIXTURES / "gfs_weather_1deg_eccodes.json").read_text())
@@ -26,15 +26,15 @@ def messages() -> list[bytes]:
     return found
 
 
-MESSAGES = dict(zip(("temperature", "humidity", "rain"), messages()))
-FIELDS = {"temperature": TEMPERATURE, "humidity": HUMIDITY, "rain": RAIN}
+MESSAGES = dict(zip(("temperature", "humidity", "rain", "clouds"), messages()))
+FIELDS = {"temperature": TEMPERATURE, "humidity": HUMIDITY, "rain": RAIN, "clouds": CLOUDS}
 
 
 @pytest.mark.parametrize("name", FIELDS)
 def test_the_reader_agrees_with_the_official_library(name: str) -> None:
     values, run, start, end = read_field(MESSAGES[name], FIELDS[name])
     assert (run, end) == (RUN, END)
-    assert start == (END - timedelta(hours=6) if name == "rain" else END)
+    assert start == (END - timedelta(hours=6) if name in ("rain", "clouds") else END)
     assert values.shape == (181, 360)
     assert values.mean() == pytest.approx(OFFICIAL[name]["mean"], abs=1e-5)
     for row, column, expected in OFFICIAL[name]["points"]:
@@ -42,7 +42,7 @@ def test_the_reader_agrees_with_the_official_library(name: str) -> None:
 
 
 def test_another_field_is_refused() -> None:
-    for name, wrong in (("temperature", HUMIDITY), ("humidity", WIND_EAST), ("rain", TEMPERATURE), ("temperature", RAIN)):
+    for name, wrong in (("temperature", HUMIDITY), ("humidity", WIND_EAST), ("rain", TEMPERATURE), ("temperature", RAIN), ("clouds", RAIN), ("rain", CLOUDS)):
         with pytest.raises(GribError):
             read_field(MESSAGES[name], wrong)
 
@@ -57,5 +57,13 @@ def test_rain_that_is_an_average_is_refused() -> None:
     rain = MESSAGES["rain"]
     product = rain.index(struct.pack(">IB", 58, 4))
     assert rain[product + 46] == 1
-    with pytest.raises(GribError, match="acumulado"):
+    with pytest.raises(GribError, match="intervalo"):
         read_field(rain[: product + 46] + b"\x00" + rain[product + 47 :], RAIN)
+
+
+def test_clouds_of_a_single_layer_are_refused() -> None:
+    clouds = MESSAGES["clouds"]
+    product = clouds.index(struct.pack(">IB", 58, 4))
+    assert clouds[product + 22] == 10  # a atmosfera inteira
+    with pytest.raises(GribError, match="altura"):
+        read_field(clouds[: product + 22] + b"\xd6" + clouds[product + 23 :], CLOUDS)
