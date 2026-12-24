@@ -13,7 +13,7 @@ The same LightGBM and the same [H3 hexagons](COMPARISON.md), with and without NO
 | Better days | more than half | 120 of 120 |
 | Quiet hexagons | not worse | better in the four months |
 
-**It may still not be enough for the site.** The final rule asks for a gain of 10% over the best simple rule. With weather, February reaches 8.6% and August 7.8%, against 5.3% and 5.6% without it. The final test, 2026-12-21 to 2027-02-14, is close to February.
+**It may still not be enough for the site.** At this point the final rule asked for a gain of 10% (later 5%, see [step 3](INPUTS.md)) over the best simple rule. With weather, February reaches 8.6% and August 7.8%, against 5.3% and 5.6% without it. The final test, 2026-12-21 to 2027-02-14, is close to February.
 
 **Later:** clouds and a longer history were added in [step 3](INPUTS.md).
 
