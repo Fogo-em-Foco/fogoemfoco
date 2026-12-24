@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Callable
 from datetime import date, timedelta
 
 import numpy as np
@@ -18,7 +19,7 @@ from compare import LIGHTGBM, MONTHS, REFERENCES, ROWS_FOR_TRAINING, THREADS, fi
 from hexes import FEATURES, Hexes, features, load
 from history import DATA
 from model import SEED, incomplete, pr_auc
-from weather import DAILY
+from weather import CLOUDY, DAILY
 
 WEATHER = ["temperature_next", "humidity_next", "wind_next", "rain_next", "rain_7", "rain_30", "dry_days"]
 # Quando o clima conta como ajuda: fixado antes de qualquer resultado com clima (DEC-038).
@@ -68,52 +69,84 @@ def load_weather(cells: np.ndarray, start: date) -> Weather:
         where = np.searchsorted(saved["cell"], cells)
         if not np.array_equal(saved["cell"][where], cells):
             raise ValueError("faltam hexágonos no clima; rode weather.py aggregate de novo")
-        return Weather(start, {name: saved[name][:, where] for name in DAILY})
+        return Weather(start, {name: saved[name][:, where] for name in DAILY + CLOUDY})
 
 
-def sample(grid: Hexes, weather: Weather, days: list[int], limit: int) -> tuple[np.ndarray, np.ndarray]:
-    """As mesmas linhas de ``compare.sample``, com o clima nas últimas colunas."""
-    rng = np.random.default_rng(SEED)
+Columns = Callable[[int], np.ndarray]
+
+
+def sample(grid: Hexes, columns: Columns, days: list[int], limit: int, seed: int = SEED) -> tuple[np.ndarray, np.ndarray]:
+    """As mesmas linhas de ``compare.sample``, com as entradas que ``columns`` devolver para cada dia."""
+    rng = np.random.default_rng(seed)
     share = min(1.0, limit / (len(days) * len(grid.cells)))
     x, y = [], []
     for d in days:
         keep = rng.random(len(grid.cells)) < share
-        x.append(np.concatenate([features(grid, d)[keep], weather.features(d)[keep]], axis=1))
+        x.append(columns(d)[keep])
         y.append(grid.active[d + 1][keep])
     return np.concatenate(x), np.concatenate(y)
 
 
-def run(month: str) -> dict:
+def trial(month: str, grid: Hexes, columns: Columns, names: list[str], widths: dict[str, int], seeds: tuple[int, ...] = (SEED,)) -> dict:
+    """O mesmo modelo nos mesmos dias, uma vez para cada quantidade de entradas em ``widths``.
+
+    Cada semente sorteia outras linhas para o treino; os números são a média das sementes."""
     from lightgbm import LGBMClassifier
 
     train_end, calibrate_start, calibrate_end, end = periods(month)
-    grid = load(train_end)
-    weather = load_weather(grid.cells, grid.start)
     skip = incomplete()
-    x, y = sample(grid, weather, rows(grid, grid.start, train_end, skip), ROWS_FOR_TRAINING)
-    x_calibrate, y_calibrate = sample(grid, weather, rows(grid, calibrate_start, calibrate_end, skip), 2_000_000)
     days = rows(grid, calibrate_end + timedelta(days=1), end, skip)
-    inputs = np.concatenate([np.concatenate([features(grid, d), weather.features(d)], axis=1) for d in days])
+    inputs = np.concatenate([columns(d) for d in days])
+    if inputs.shape[1] != len(names):
+        raise ValueError("cada entrada precisa de um nome")
     truth = np.stack([grid.active[d + 1] for d in days])
     quiet = np.stack([grid.window("active", d, 7) == 0 for d in days])
-    result = {"month": month, "days": len(days), "hexagons": len(grid.cells), "models": {}, "daily": {}}
+    result = {"month": month, "days": len(days), "hexagons": len(grid.cells), "models": {}, "daily": {}, "seeds": {name: [] for name in widths}}
     for name, n in REFERENCES.items():
         score = np.stack([grid.window("active", d, n) / n for d in days])
         result["models"][name] = measure(score, score, truth, quiet)
-    for name, width in (("without", len(FEATURES)), ("with", len(FEATURES) + len(WEATHER))):
-        model = LGBMClassifier(**CHOSEN, random_state=SEED, n_jobs=THREADS, deterministic=True, force_col_wise=True, verbose=-1)
-        model.fit(x[:, :width], y)
-        raw = model.predict_proba(x_calibrate[:, :width])[:, 1]
-        calibrator = IsotonicRegression(out_of_bounds="clip", y_min=0, y_max=1).fit(raw, y_calibrate)
-        rank = model.predict_proba(inputs[:, :width])[:, 1]
-        shaped = rank.reshape(truth.shape)
-        result["models"][name] = measure(shaped, calibrator.predict(rank).reshape(truth.shape), truth, quiet)
-        result["daily"][name] = [pr_auc(s, t) for s, t in zip(shaped, truth)]
-        result["daily"][f"{name}_quiet"] = [pr_auc(s[q], t[q]) for s, t, q in zip(shaped, truth, quiet)]
-        gains = model.booster_.feature_importance("gain")
-        result[f"importance_{name}"] = dict(zip([*FEATURES, *WEATHER], (gains / gains.sum()).round(4).tolist()))
-        print(month, name, {k: round(v, 4) for k, v in result["models"][name].items()}, flush=True)
+    found: dict[str, list[dict]] = {name: [] for name in widths}
+    for seed in seeds:
+        x, y = sample(grid, columns, rows(grid, grid.start, train_end, skip), ROWS_FOR_TRAINING, seed)
+        x_calibrate, y_calibrate = sample(grid, columns, rows(grid, calibrate_start, calibrate_end, skip), 2_000_000, seed)
+        for name, width in widths.items():
+            model = LGBMClassifier(**CHOSEN, random_state=seed, n_jobs=THREADS, deterministic=True, force_col_wise=True, verbose=-1)
+            model.fit(x[:, :width], y)
+            raw = model.predict_proba(x_calibrate[:, :width])[:, 1]
+            calibrator = IsotonicRegression(out_of_bounds="clip", y_min=0, y_max=1).fit(raw, y_calibrate)
+            rank = model.predict_proba(inputs[:, :width])[:, 1]
+            shaped = rank.reshape(truth.shape)
+            gains = model.booster_.feature_importance("gain")
+            measured = measure(shaped, calibrator.predict(rank).reshape(truth.shape), truth, quiet)
+            found[name].append(
+                {
+                    "measured": measured,
+                    "daily": [pr_auc(s, t) for s, t in zip(shaped, truth)],
+                    "quiet": [pr_auc(s[q], t[q]) for s, t, q in zip(shaped, truth, quiet)],
+                    "gains": gains / gains.sum(),
+                }
+            )
+            print(month, seed, name, {k: round(v, 4) for k, v in measured.items()}, flush=True)
+        del x, y, x_calibrate, y_calibrate
+    for name, each in found.items():
+        result["models"][name] = {key: float(np.mean([one["measured"][key] for one in each])) for key in each[0]["measured"]}
+        result["seeds"][name] = [one["measured"]["pr_auc"] for one in each]
+        result["daily"][name] = np.mean([one["daily"] for one in each], axis=0).tolist()
+        result["daily"][f"{name}_quiet"] = np.mean([one["quiet"] for one in each], axis=0).tolist()
+        result[f"importance_{name}"] = dict(zip(names, np.mean([one["gains"] for one in each], axis=0).round(4).tolist()))
     return result
+
+
+def run(month: str) -> dict:
+    grid = load(periods(month)[0])
+    weather = load_weather(grid.cells, grid.start)
+    return trial(
+        month,
+        grid,
+        lambda d: np.concatenate([features(grid, d), weather.features(d)], axis=1),
+        [*FEATURES, *WEATHER],
+        {"without": len(FEATURES), "with": len(FEATURES) + len(WEATHER)},
+    )
 
 
 def verdict(found: list[dict]) -> dict[str, bool]:

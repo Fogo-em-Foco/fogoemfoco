@@ -25,21 +25,23 @@ from history import DATA, START
 
 # O mesmo leitor do site, para o treino e o uso diário lerem igual.
 sys.path.append(str(Path(__file__).resolve().parents[1] / "api"))
-from app.gfs import HUMIDITY, RAIN, TEMPERATURE, WIND_EAST, WIND_NORTH, read_field  # noqa: E402
+from app.gfs import CLOUDS, HUMIDITY, RAIN, TEMPERATURE, WIND_EAST, WIND_NORTH, read_field  # noqa: E402
 
 FOLDER = DATA / "weather"
 BASE_URL = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
 RUN_HOUR = 18
-STEPS = (12, 18, 24, 30)  # 06, 12, 18 e 24 h UTC do dia previsto; a chuva é a das 6 h anteriores
+STEPS = (12, 18, 24, 30)  # 06, 12, 18 e 24 h UTC do dia previsto; chuva e nuvens são das 6 h anteriores
 FIELDS = (
     "TMP:2 m above ground:{end} hour fcst",
     "RH:2 m above ground:{end} hour fcst",
     "UGRD:10 m above ground:{end} hour fcst",
     "VGRD:10 m above ground:{end} hour fcst",
     "APCP:surface:{start}-{end} hour acc fcst",
+    "TCDC:entire atmosphere:{start}-{end} hour ave fcst",
 )
-READERS = (TEMPERATURE, HUMIDITY, WIND_EAST, WIND_NORTH, RAIN)  # na ordem de FIELDS
+READERS = (TEMPERATURE, HUMIDITY, WIND_EAST, WIND_NORTH, RAIN, CLOUDS)  # na ordem de FIELDS
 DAILY = ("temperature", "humidity", "wind", "rain")
+CLOUDY = ("cloud_mean", "cloud_max", "cloud_min")
 POINTS_PER_DEGREE = 2
 # A última rodada prevê 2026-12-20. As seguintes são dos dias do teste final, que ninguém olha antes.
 LAST_RUN = date(2026, 12, 19)
@@ -134,7 +136,7 @@ def split(data: bytes) -> list[bytes]:
 
 def summarize(data: bytes, run: date) -> np.ndarray:
     """[campo, latitude, longitude] do dia previsto: temperatura máxima (°C), umidade mínima (%),
-    vento máximo (m/s) e chuva total (mm), a partir de quatro horários."""
+    vento máximo (m/s), chuva total (mm) e nuvens (%: média, maior e menor), a partir de quatro horários."""
     start = datetime(run.year, run.month, run.day, RUN_HOUR, tzinfo=timezone.utc)
     messages = split(data)
     if len(messages) != len(STEPS) * len(READERS):
@@ -143,11 +145,12 @@ def summarize(data: bytes, run: date) -> np.ndarray:
     for position, message in enumerate(messages):
         step, reader = STEPS[position // len(READERS)], READERS[position % len(READERS)]
         values, made, begin, end = read_field(message, reader)
-        if made != start or end != start + timedelta(hours=step) or (end - begin) != timedelta(hours=6 if reader is RAIN else 0):
+        if made != start or end != start + timedelta(hours=step) or (end - begin) != timedelta(hours=6 if reader.over is not None else 0):
             raise WeatherError(f"{run}: horário inesperado")
         hours.append(values)
-    temperature, humidity, east, north, rain = (np.stack(hours[i :: len(READERS)]) for i in range(len(READERS)))
-    return np.stack([temperature.max(0) - 273.15, humidity.min(0), np.hypot(east, north).max(0), rain.sum(0)])
+    temperature, humidity, east, north, rain, clouds = (np.stack(hours[i :: len(READERS)]) for i in range(len(READERS)))
+    sky = clouds.mean(0), clouds.max(0), clouds.min(0)
+    return np.stack([temperature.max(0) - 273.15, humidity.min(0), np.hypot(east, north).max(0), rain.sum(0), *sky])
 
 
 def at_points(grids: np.ndarray, latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
@@ -177,8 +180,8 @@ def aggregate() -> int:
     with ProcessPoolExecutor(max_workers=6) as pool:
         days = list(pool.map(partial(_day, latitude=centre[:, 0], longitude=centre[:, 1]), runs, chunksize=8))
     values = np.stack(days, axis=1)
-    np.savez(DATA / "weather.npz", start=np.array(START.isoformat()), cell=cells, **dict(zip(DAILY, values)))
-    for name, field in zip(DAILY, values):
+    np.savez(DATA / "weather.npz", start=np.array(START.isoformat()), cell=cells, **dict(zip(DAILY + CLOUDY, values)))
+    for name, field in zip(DAILY + CLOUDY, values):
         print(f"{name}: {field.min():.1f} a {field.max():.1f}, mediana {np.median(field):.1f}")
     return 0
 
