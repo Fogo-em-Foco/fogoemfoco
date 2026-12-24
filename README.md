@@ -50,6 +50,10 @@ flowchart LR
 | Storage | Keeps the last 35 days of detections and the daily totals | Postgres (Supabase) |
 | Hosting | Serves the website and the API from the same address, with one daily job | Vercel; a Docker image also works |
 
+## Forecast study (experimental, not on the site)
+
+The [`ml/`](ml/README.md) folder holds an offline study: can we estimate where the satellites will record a new detection on the next UTC day? It uses H3 hexagons, LightGBM, two years of NASA FIRMS detections and NOAA weather forecasts issued the day before. [The latest report](ml/INPUTS.md) compares every test so far. The final test has not been run yet. It is a forecast of satellite detections, not of fire and not a fire risk.
+
 ## Project links
 
 - Organization: [Fogo-em-Foco](https://github.com/Fogo-em-Foco)
