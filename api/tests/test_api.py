@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import os
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -346,3 +347,25 @@ def test_failures_and_rolling_windows_never_reach_the_cdn(monkeypatch: pytest.Mo
     assert failed.status_code == 503
     assert "Vercel-CDN-Cache-Control" not in failed.headers
     assert "Vercel-CDN-Cache-Control" not in rolling.headers
+
+
+@pytest.mark.parametrize(
+    ("age", "in_database", "broken", "stages"),
+    [
+        (0, True, False, ["firms", "encode"]),
+        (5, True, False, ["db-connect", "db-read", "parse", "encode"]),
+        (5, False, False, ["db-connect", "db-read", "firms", "encode"]),
+        (5, True, True, ["db-failed", "firms", "encode"]),
+    ],
+)
+def test_server_timing_names_each_stage(
+    monkeypatch: pytest.MonkeyPatch, age: int, in_database: bool, broken: bool, stages: list[str]
+) -> None:
+    use_fetch(monkeypatch, sample())
+    stored = {source: gzip.compress(text.encode()) for source, text in CSV.items()}
+    use_store(monkeypatch, stored if in_database else None, broken=broken)
+    params = {"date": (today() - timedelta(days=age)).isoformat()}
+    with TestClient(main_module.app) as client:
+        built, repeated = (client.get("/api/focos", params=params).headers["Server-Timing"] for _ in range(2))
+    assert [re.fullmatch(r"([a-z-]+);dur=\d+", stage)[1] for stage in built.split(", ")] == stages
+    assert re.fullmatch(r"memory;dur=\d+", repeated)

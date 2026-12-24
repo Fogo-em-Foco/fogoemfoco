@@ -12,6 +12,7 @@ import io
 import logging
 import os
 from datetime import date, datetime, timezone
+from functools import lru_cache
 from typing import Literal, NamedTuple
 
 import httpx
@@ -76,6 +77,8 @@ def map_key() -> str:
     return key
 
 
+# Um dia tem ~100 mil linhas e no máximo 1.440 horários: converte cada um uma vez só.
+@lru_cache(maxsize=4096)
 def _acquired_at(acq_date: str, acq_time: str) -> datetime:
     """``acq_time`` é HHMM em UTC sem zeros à esquerda: ``13`` é 00:13."""
     return datetime.strptime(f"{acq_date} {acq_time.zfill(4)}", "%Y-%m-%d %H%M").replace(tzinfo=timezone.utc)
@@ -90,27 +93,35 @@ def parse_csv(text: str) -> tuple[list[Detection], int]:
 
 
 def _parse(text: str) -> tuple[list[Detection], int]:
-    reader = csv.DictReader(io.StringIO(text))
+    # csv.reader e não DictReader: montar um dicionário por linha custava boa parte da leitura.
+    reader = csv.reader(io.StringIO(text))
+    position = {name: index for index, name in enumerate(next(reader, ()))}
     # A FIRMS também manda avisos em texto puro: sem o cabeçalho certo, não é dado.
-    if not COLUMNS.issubset(reader.fieldnames or ()):
+    if not COLUMNS.issubset(position):
         raise FirmsError("a FIRMS devolveu um formato inesperado")
+    latitude, longitude, frp, satellite, confidence, daynight, acq_date, acq_time = (
+        position[name]
+        for name in ("latitude", "longitude", "frp", "satellite", "confidence", "daynight", "acq_date", "acq_time")
+    )
 
     detections: list[Detection] = []
     invalid = 0
     for row in reader:
+        if not row:
+            continue  # linha em branco
         try:
             detections.append(
                 Detection(
-                    latitude=row["latitude"],
-                    longitude=row["longitude"],
-                    frp=row["frp"],
-                    satellite=row["satellite"],
-                    confidence=row["confidence"],
-                    daynight=row["daynight"],
-                    acquired_at=_acquired_at(row["acq_date"], row["acq_time"]),
+                    latitude=row[latitude],
+                    longitude=row[longitude],
+                    frp=row[frp],
+                    satellite=row[satellite],
+                    confidence=row[confidence],
+                    daynight=row[daynight],
+                    acquired_at=_acquired_at(row[acq_date], row[acq_time]),
                 )
             )
-        except (AttributeError, TypeError, ValueError, ValidationError):
+        except (IndexError, ValueError, ValidationError):  # IndexError: linha cortada
             invalid += 1
 
     total = len(detections) + invalid

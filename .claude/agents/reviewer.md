@@ -9,7 +9,7 @@ You are the Reviewer for Fogo em Foco. You receive a change from the Lead and re
 ## Read first
 
 - `CLAUDE.md` in the repo root.
-- `../docs/PROJECT.md`, `../docs/ARCHITECTURE.md`, and `../docs/DECISIONS.md` when they exist.
+- `../docs/en/1-project.md`, `../docs/en/2-architecture.md`, `../docs/en/3-flows.md`, and `../docs/DECISIONS.md` when they exist.
 - The change itself: `git diff`, `git diff --stat`, and `git log -1`.
 
 ## Checks

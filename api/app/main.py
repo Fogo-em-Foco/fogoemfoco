@@ -47,6 +47,7 @@ from .db import DatabaseUnavailable, PostgresStore, connect
 from .firms import Detection, FirmsError, fetch_world, read_stored
 from .geojson import encode
 from .orbits import OrbitError, encode_day, fetch_orbits
+from .timing import Timings
 from .wind import WindError, fetch_wind
 
 WEB_DIST = Path(__file__).resolve().parent.parent.parent / "web" / "dist"
@@ -87,32 +88,40 @@ app.add_middleware(
 )
 
 
-async def _load_day(day: date, *, today: date) -> tuple[list[Detection], int, bool]:
+async def _load_day(day: date, *, today: date, timings: Timings) -> tuple[list[Detection], int, bool]:
     """Um dia passado vem do CSV guardado; hoje, ou um dia que falte no banco, da FIRMS.
 
     O último valor diz se veio do banco e já é definitivo."""
     if day > today:
         return [], 0, False  # relógio do visitante adiantado: o dia ainda não começou
     if day == today:
-        return *await fetch_world(day=day), False
+        detections, invalid = await fetch_world(day=day)
+        timings.lap("firms")
+        return detections, invalid, False
     database_failed = False
     try:
         async with open_store() as store:
+            timings.lap("db-connect")
             stored = await store.raw_day(day)
+        timings.lap("db-read")
         if stored is not None:
             raw, settled = stored
-            return *await asyncio.to_thread(read_stored, raw), settled
+            detections, invalid = await asyncio.to_thread(read_stored, raw)
+            timings.lap("parse")
+            return detections, invalid, settled
     except Exception as exc:  # noqa: BLE001 - sem o banco, a FIRMS ainda responde
         database_failed = True
+        timings.lap("db-failed")
         logger.warning("dia %s: banco indisponível (%s); usando a FIRMS", day, exc.__class__.__name__)
     detections, invalid = await fetch_world(day=day)
+    timings.lap("firms")
     if database_failed and not detections:
         # Sem o banco não dá para afirmar que o dia não tem dados: é falha, não vazio.
         raise FirmsError("banco indisponível e a FIRMS não devolveu detecções para o dia")
     return detections, invalid, False
 
 
-async def _build(hours: int | None, day: date | None) -> tuple[bytes, dict[str, str]]:
+async def _build(hours: int | None, day: date | None, timings: Timings) -> tuple[bytes, dict[str, str]]:
     """O corpo e o cabeçalho da rede da Vercel, que ela consome e não repassa.
 
     O cabeçalho nasce com o corpo: o "hoje" montado às 23:59 não vira dia passado às 00:01.
@@ -120,7 +129,7 @@ async def _build(hours: int | None, day: date | None) -> tuple[bytes, dict[str, 
     now = datetime.now(timezone.utc)
     headers: dict[str, str] = {}
     if day is not None:
-        detections, invalid, settled = await _load_day(day, today=now.date())
+        detections, invalid, settled = await _load_day(day, today=now.date(), timings=timings)
         if day < now.date():
             headers["Vercel-CDN-Cache-Control"] = CDN_SETTLED_DAY if settled else CDN_RECENT_DAY
     else:
@@ -128,7 +137,10 @@ async def _build(hours: int | None, day: date | None) -> tuple[bytes, dict[str, 
         # A FIRMS só filtra por dia UTC: busca os dias que a janela toca e corta aqui.
         detections, invalid = await fetch_world(day=start.date(), day_range=(now.date() - start.date()).days + 1)
         detections = [detection for detection in detections if detection.acquired_at >= start]
-    return await asyncio.to_thread(encode, detections, invalid=invalid, generated_at=now), headers
+        timings.lap("firms")
+    body = await asyncio.to_thread(encode, detections, invalid=invalid, generated_at=now)
+    timings.lap("encode")
+    return body, headers
 
 
 @app.get("/api/health")
@@ -151,12 +163,16 @@ async def focos(
         hours = hours or DEFAULT_HOURS
 
     assert state.cache is not None
+    timings = Timings()
     try:
-        body, headers = await state.cache.get_or_create(f"{hours}:{day}", lambda: _build(hours, day))
+        body, headers = await state.cache.get_or_create(f"{hours}:{day}", lambda: _build(hours, day, timings))
     except FirmsError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not timings.laps:
+        timings.lap("memory")  # pronta na memória, ou montada por outra requisição ao mesmo tempo
     # Sempre gzip, mesmo sem Accept-Encoding: sem compressão, a Vercel recusaria a resposta.
-    return Response(body, media_type="application/geo+json", headers={"Content-Encoding": "gzip"} | headers)
+    fixed = {"Content-Encoding": "gzip", "Server-Timing": timings.header()}
+    return Response(body, media_type="application/geo+json", headers=fixed | headers)
 
 
 @app.get("/api/trajetorias")

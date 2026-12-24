@@ -30,7 +30,7 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 | Frontend: React 19, TypeScript, Vite 8, Mapbox GL JS 3 | `web/` | `npm run build`, `npm run lint`, `npm test` (inside `web/`) |
 | Backend: FastAPI, httpx, Pydantic, psycopg 3, sgp4 | `api/` | `.venv/bin/pytest -q` (inside `api/`; needs no keys and no network) |
 | Container: one image serves site and API | root `Dockerfile` | `docker build -t fogoemfoco . && docker run --rm -p 8000:8000 fogoemfoco`, then `curl -s localhost:8000/api/health` |
-| Vercel: serverless API plus static site, one daily cron | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string; Hobby allows one cron run per day |
+| Vercel: serverless API plus static site, one daily cron | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string; Hobby allows one cron run per day; the function runs in `pdx1`, next to the database |
 
 Run the smallest relevant checks for the change, but always the backend tests and frontend build before opening a PR.
 
@@ -40,7 +40,7 @@ Run the smallest relevant checks for the change, but always the backend tests an
 - Author and committer: `euferds <153792770+euferds@users.noreply.github.com>`. No `Co-authored-by` trailer.
 - One branch per task (`feat/`, `fix/`, `chore/`, `docs/`), PR into `main`. The Integrator handles this.
 - Never force-push `main` or any shared branch. Rewriting local history needs the author's OK first.
-- Public README, commit messages, PR descriptions, and internal docs in English.
+- Public README, commit messages, PR descriptions, and internal docs in English; the study documents in `../docs` are in English and Portuguese.
 
 ## Workflow: Lead → Reviewer → Integrator
 
@@ -75,11 +75,13 @@ Subagents are reached through Claude Code's Task/Agent tool. The Lead is the mai
 
 ## Documentation map (local `../docs/`, not part of this repo)
 
+`docs/README.md` is the index. Study documents exist in Portuguese (`pt/`) and English (`en/`) with the same numbering: change both together, in plain words, and never state a gain that was not measured.
+
 | File | Content |
 |---|---|
-| `PROJECT.md` | Product intent and scope |
-| `ARCHITECTURE.md` | Stack, data flow, API contract, deploy |
-| `DATA-SOURCES.md` | Every outside source: what is used, limits and credits |
-| `archive/` | V2 (SIPAM, Brazil only) versions of the documents, kept as history |
-| `DECISIONS.md` | Decision log: approved, proposed, superseded |
+| `en/1-project.md` to `en/6-interview.md` | Project, architecture, flows, data, short decisions, interview practice (Portuguese in `pt/`) |
+| `optimizations/en/`, `optimizations/pt/` | Performance notes: problem, measurements, options, choice, practice answer |
+| `diagrams/` | System design and flow drawings, made by `diagrams/build.py` |
+| `DECISIONS.md` | Full decision log: approved, proposed, superseded (English only) |
 | `LEARNING.md` | What the author wants to learn and their role in the flow |
+| `archive/` | Replaced documents, including V2 (SIPAM, Brazil only) |

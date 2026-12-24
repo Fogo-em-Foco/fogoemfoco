@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "cd web && npm ci && npm run build",
+  "regions": ["pdx1"],
   "functions": {
     "main.py": {
       "maxDuration": 300,
