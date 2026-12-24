@@ -118,7 +118,7 @@ def test_a_good_window_is_saved_and_a_bad_one_leaves_nothing(tmp_path: Path, mon
 def test_errors_never_show_the_key(answer: httpx.Response | Exception) -> None:
     with pytest.raises(HistoryError) as caught:
         history.fetch(client(answer, [0]), KEY, WINDOW)
-    assert KEY not in "".join(traceback.format_exception(caught.value, capture_locals=False))
+    assert KEY not in "".join(traceback.format_exception(caught.value))
 
 
 def test_it_waits_while_the_shared_quota_is_high(monkeypatch: pytest.MonkeyPatch) -> None:
