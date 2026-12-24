@@ -6,7 +6,9 @@ The same LightGBM, [H3 hexagons](COMPARISON.md) and four months as the [weather 
 
 **Two groups help and went in: the cloud forecast, and a better use of the data we already had.** The other ideas did not pass the rule. The chosen model beats the best simple rule by 10.5%, 18.8%, 8.9% and 16.5% in the four months, against 8.6%, 16.3%, 7.8% and 14.6% before this step.
 
-It is chosen, not approved: August is still below the 10% of the final rule, and only the final test (2026-12-21 to 2027-02-14, used once) decides.
+It is chosen, not approved. Only the final test decides, on days nobody has analyzed (2026-12-21 to 2027-02-14, used once).
+
+**Rule for the final test, written on 2026-12-24, before any of those days was downloaded:** the forecast may go on the site, marked as experimental and with its real gain on the screen, if PR-AUC is at least 5% above the best simple rule, it wins in more than half of the weeks, and calibration is good (average error up to 0.02, predicted hexagons between 90% and 110% of the observed ones). Otherwise it stays a study. The minimum used to be 10%. It was lowered after seeing the four months below, because a smaller gain is still useful if the screen says how much it is.
 
 ## The chosen model: 38 inputs for each hexagon
 

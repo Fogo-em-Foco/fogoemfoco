@@ -6,7 +6,7 @@ The same detections as the [first study](REPORT.md), now in [H3](https://h3geo.o
 
 - **LightGBM ties with the previous model.** Average PR-AUC over four months: 0.751 against 0.752. Its smallest version is the choice, because it is as good as the larger ones, trains faster and is lighter to run every day.
 - **The gain over simple rules depends on the season.** It goes from 5.3% in February to 12.0% in May.
-- **A warning for the final test.** The rule asks for 10%, and the test runs from 2026-12-21 to 2027-02-14, close to the weakest month measured here. As it is, the model may well not pass.
+- **A warning for the final test.** The rule asked for 10% at this point (later 5%, see [step 3](INPUTS.md)), and the test runs from 2026-12-21 to 2027-02-14, close to the weakest month measured here. As it is, the model may well not pass.
 
 ## Results
 
