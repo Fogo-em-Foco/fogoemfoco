@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Offline study: next-day heat detections (issue #29). Never deployed with the site."
 requires-python = ">=3.12"
 dependencies = [
+    "h3>=4.5",
     "httpx>=0.29.0",
+    "lightgbm>=4.5",
     "matplotlib>=3.11",
     "numpy>=2.5",
     "scikit-learn>=1.8",
