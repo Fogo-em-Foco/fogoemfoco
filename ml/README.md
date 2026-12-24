@@ -6,7 +6,7 @@ This folder is not part of the site. It is never deployed and does not touch the
 
 **Result:** the model passed the rules set beforehand, the main one by a hair (10.17% better than the best simple reference; 10% was needed). See [REPORT.md](REPORT.md).
 
-**Second phase:** the same detections in H3 hexagons, with LightGBM. Step 1 is in [COMPARISON.md](COMPARISON.md); weather comes next.
+**Second phase:** the same detections in H3 hexagons, with LightGBM. Step 1 is in [COMPARISON.md](COMPARISON.md). Step 2 adds NOAA's weather forecast, which helps clearly: [WEATHER.md](WEATHER.md).
 
 ## Data
 
@@ -44,6 +44,9 @@ uv run python report.py              # charts, maps and table in report/
 uv run python margin.py              # how much the gain varies between weeks
 uv run python hexes.py               # second phase: the same detections in H3 hexagons
 uv run python compare.py 2026-02     # second phase: compares the models in one month
+uv run python weather.py download    # second phase: weather forecasts, 3 GB
+uv run python weather.py aggregate   # second phase: weather of each hexagon and day
+uv run python climate.py 2026-02     # second phase: the model with and without weather
 uv run pytest -q                     # no key, network or data needed
 ```
 
