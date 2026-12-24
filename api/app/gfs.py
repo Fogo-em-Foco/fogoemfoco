@@ -136,20 +136,29 @@ def _read_message(message: bytes, component: int) -> tuple[np.ndarray, datetime,
     return _unpack(sections), run, valid
 
 
+# Códigos do formato GRIB2: superfície (tabela 4.5) e resumo do intervalo (tabela 4.10).
+GROUND, WHOLE_ATMOSPHERE = 1, 10
+MEAN, TOTAL = 0, 1
+
+
 @dataclass(frozen=True)
 class Field:
-    """O que o arquivo tem de dizer sobre o campo. ``height`` em metros, ou nada na superfície."""
+    """O que o arquivo tem de dizer sobre o campo. ``height`` em metros; sem ela, vale ``surface``.
+
+    ``over``: como o valor resume um intervalo (média ou acumulado); nada, se for de um instante."""
 
     category: int
     number: int
     height: int | None
-    accumulated: bool = False
+    surface: int = GROUND
+    over: int | None = None
 
 
 TEMPERATURE = Field(0, 0, 2)  # K
 HUMIDITY = Field(1, 1, 2)  # %
 WIND_EAST, WIND_NORTH = Field(2, EAST, 10), Field(2, NORTH, 10)  # m/s
-RAIN = Field(1, 8, None, accumulated=True)  # mm no intervalo
+RAIN = Field(1, 8, None, over=TOTAL)  # mm no intervalo
+CLOUDS = Field(6, 1, None, WHOLE_ATMOSPHERE, over=MEAN)  # % do céu, média no intervalo
 
 
 def read_field(message: bytes, field: Field) -> tuple[np.ndarray, datetime, datetime, datetime]:
@@ -159,18 +168,18 @@ def read_field(message: bytes, field: Field) -> tuple[np.ndarray, datetime, date
         _check(struct.unpack_from(">Q", message, 8)[0] == len(message), "arquivo cortado")
         sections = _sections(message)
         product = sections[4]
-        _check(struct.unpack_from(">H", product, 7)[0] == (8 if field.accumulated else 0), "produto inesperado")
+        _check(struct.unpack_from(">H", product, 7)[0] == (0 if field.over is None else 8), "produto inesperado")
         _check((product[9], product[10]) == (field.category, field.number), "variável inesperada")
         if field.height is None:
-            _check(product[22] == 1, "altura inesperada")
+            _check(product[22] == field.surface, "altura inesperada")
         else:
             _check(product[22] == 103 and product[23] == 0, "altura inesperada")
             _check(struct.unpack_from(">I", product, 24)[0] == field.height, "altura inesperada")
         run, start = _valid_time(sections[1], product)
         end = start
-        if field.accumulated:
+        if field.over is not None:
             end = datetime(*struct.unpack_from(">HBBBBB", product, 34), tzinfo=timezone.utc)
-            _check(product[41] == 1 and product[46] == 1, "acumulado inesperado")
+            _check(product[41] == 1 and product[46] == field.over, "intervalo inesperado")
         return _unpack(sections), run, start, end
     except (struct.error, IndexError, ValueError, OverflowError) as exc:
         raise exc if isinstance(exc, GribError) else GribError("GRIB2: formato inesperado") from exc

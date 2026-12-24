@@ -8,7 +8,7 @@ import pytest
 
 import weather
 from climate import WEATHER, Weather, verdict
-from weather import FIELDS, RAIN, READERS, STEPS, WeatherError, at_points, ranges, summarize
+from weather import CLOUDS, FIELDS, RAIN, READERS, STEPS, WeatherError, at_points, ranges, summarize
 
 START = date(2025, 1, 1)
 
@@ -20,7 +20,7 @@ def index(step: int) -> str:
 
 def test_ranges_pick_the_six_hour_rain() -> None:
     for step in STEPS:
-        assert ranges(index(step), step) == [(100 * i, 100 * i + 99) for i in range(1, 6)]
+        assert ranges(index(step), step) == [(100 * i, 100 * i + 99) for i in range(1, 7)]
     with pytest.raises(WeatherError, match="índice inesperado"):
         ranges(index(12), 18)
 
@@ -61,16 +61,16 @@ def test_no_run_of_the_final_test_is_downloaded() -> None:
 RUN = datetime(2025, 1, 1, 18, tzinfo=timezone.utc)
 
 
-def fake_day(monkeypatch: pytest.MonkeyPatch, change=lambda position, answer: answer, fields: int = 20) -> np.ndarray:
-    """Um dia inventado: 20 mensagens, cada uma só com o próprio número."""
-    levels = {0: [290, 300, 310, 295], 1: [80, 30, 40, 70], 2: [3, 0, -6, 0], 3: [4, 1, 8, 0], 4: [0, 2, 0.5, 1]}
+def fake_day(monkeypatch: pytest.MonkeyPatch, change=lambda position, answer: answer, fields: int = 24) -> np.ndarray:
+    """Um dia inventado: 24 mensagens, cada uma só com o próprio número."""
+    levels = {0: [290, 300, 310, 295], 1: [80, 30, 40, 70], 2: [3, 0, -6, 0], 3: [4, 1, 8, 0], 4: [0, 2, 0.5, 1], 5: [20, 100, 60, 0]}
 
     def read(message: bytes, reader):
         position = message[16]
-        order, moment = position % 5, position // 5
+        order, moment = position % 6, position // 6
         assert reader is READERS[order]
         end = RUN + timedelta(hours=STEPS[moment])
-        start = end - timedelta(hours=6) if reader is RAIN else end
+        start = end - timedelta(hours=6) if reader in (RAIN, CLOUDS) else end
         return change(position, (np.full((2, 2), float(levels[order][moment])), RUN, start, end))
 
     monkeypatch.setattr(weather, "read_field", read)
@@ -80,8 +80,8 @@ def fake_day(monkeypatch: pytest.MonkeyPatch, change=lambda position, answer: an
 
 def test_the_day_is_summed_up_from_its_four_moments(monkeypatch: pytest.MonkeyPatch) -> None:
     found = fake_day(monkeypatch)
-    assert found.shape == (4, 2, 2)
-    assert found[:, 0, 0] == pytest.approx([310 - 273.15, 30, 10, 3.5])
+    assert found.shape == (7, 2, 2)
+    assert found[:, 0, 0] == pytest.approx([310 - 273.15, 30, 10, 3.5, 45, 100, 0])
 
 
 @pytest.mark.parametrize("wrong", ["run", "hour", "rain"])
@@ -90,9 +90,9 @@ def test_a_wrong_time_is_refused(monkeypatch: pytest.MonkeyPatch, wrong: str) ->
         values, run, start, end = answer
         if wrong == "run":
             run -= timedelta(hours=6)
-        elif wrong == "hour" and position == 5:
+        elif wrong == "hour" and position == 6:
             start, end = start + timedelta(hours=3), end + timedelta(hours=3)
-        elif wrong == "rain" and position == 9:  # desde o começo da rodada
+        elif wrong == "rain" and position == 10:  # desde o começo da rodada
             start = RUN
         return values, run, start, end
 
@@ -102,7 +102,7 @@ def test_a_wrong_time_is_refused(monkeypatch: pytest.MonkeyPatch, wrong: str) ->
 
 def test_a_missing_field_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(WeatherError, match="número de campos"):
-        fake_day(monkeypatch, fields=19)
+        fake_day(monkeypatch, fields=23)
 
 
 def month(old: float, new: float, quiet: float = 0.0) -> dict:
