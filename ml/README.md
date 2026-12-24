@@ -1,0 +1,40 @@
+# Next-day detections: offline study
+
+Part A of [issue #29](https://github.com/Fogo-em-Foco/fogoemfoco/issues/29). Question: using only past NASA FIRMS detections, can we estimate which areas of the world will have a new detection on the next UTC day, better than simple rules?
+
+This folder is not part of the site. It is never deployed and does not touch the database. A forecast of detections is not a forecast of fire risk.
+
+## Data
+
+- NOAA-20 and NOAA-21 (VIIRS), 2024-12-21 to 2026-12-20, from the FIRMS area API in windows of up to 5 days.
+- Up to 2026-09-30, the final version (`_SP`). After that, the near real-time one (`_NRT`), which the site uses.
+- Added up in 0.5 degree cells per UTC day: number of detections and highest FRP. Only active cells are kept.
+- Result: 74,060,734 detections (37,786,325 from NOAA-20 and 36,274,409 from NOAA-21) in 730 days, 4,902,219 active cell-days in 45,665 different cells, and 2 invalid lines. Two days are incomplete: 2025-09-18 (NOAA-21) and 2026-10-12 (NOAA-20). No longer outage: the ratio between the satellites stays near 1.04 in every two weeks.
+- Known limits: some days have partial satellite coverage, listed by `aggregate` in `incomplete_days.csv` (a satellite below half of what the days around or the other satellite suggest). The same heat can be counted by both satellites.
+
+**Do both versions count the same?** NOAA-21, seven windows of 5 days (`compare_versions.py`):
+
+| Start | SP detections | NRT detections | Same cells | Cells with 3+ detections also in NRT |
+|---|---:|---:|---:|---:|
+| 2024-12-10 | 204,637 | 207,215 | 98.78% | 99.98% |
+| 2025-06-10 | 200,982 | 200,992 | 98.67% | 99.78% |
+| 2025-08-10 | 314,728 | 315,703 | 99.41% | 99.97% |
+| 2026-03-10 | 183,281 | 180,339 | 98.53% | 99.37% |
+| 2026-06-10 | 185,095 | 185,095 | 99.84% | 99.96% |
+| 2026-09-10 | 322,311 | 322,275 | 99.97% | 99.98% |
+| 2026-09-25 | 267,514 | 267,478 | 99.99% | 100.00% |
+
+The difference is small. NOAA-20 cannot be checked this way: its final version ends the day before the near real-time one begins.
+
+## Run
+
+Needs [uv](https://docs.astral.sh/uv/) and `FIRMS_MAP_KEY` in the environment. Everything is written to `ml/data/`, which Git ignores.
+
+```bash
+uv sync --group dev
+uv run python history.py download    # can be stopped and repeated; waits when the key's quota is high
+uv run python history.py aggregate   # writes cells.npz and daily_totals.csv
+uv run pytest -q                     # no key, network or data needed
+```
+
+The key is shared with the site. The download checks its quota before each request and leaves about 30% of it free.

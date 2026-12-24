@@ -8,7 +8,7 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 
 ## Hard rules
 
-- Single detection source: the NASA FIRMS area API, products `VIIRS_NOAA20_NRT` and `VIIRS_NOAA21_NRT` (DEC-022). Never call SIPAM/CENSIPAM, INPE, IBAMA, GOES or any other fire-data provider.
+- Single detection source: the NASA FIRMS area API, products `VIIRS_NOAA20_NRT` and `VIIRS_NOAA21_NRT` (DEC-022). Never call SIPAM/CENSIPAM, INPE, IBAMA, GOES or any other fire-data provider. One exception (DEC-037): the offline study in `ml/` may use the final version of the same satellites, `VIIRS_NOAA20_SP` and `VIIRS_NOAA21_SP`, up to 2026-09-30; the site never does.
 - A detection is not a confirmed fire, and its coordinate is a pixel estimate, not the exact ground location.
 - Marker color and size encode FRP (radiative power, MW) only, in the bands defined by DEC-013 and shown in the legend. Never label them severity, risk, or fire size.
 - Keep the screen minimal (DEC-025): globe, markers, one collapsible sidebar (with the 30-day timeline, the satellite tracks switch, the wind switch and the card with the facts and the country ranking), the detail card of the selected detection, and the short reduced-motion notice that a click on the wind switch opens. No other menu, footer, chat, page, database, or ingestion job without the author's approval.
@@ -30,6 +30,7 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 |---|---|---|
 | Frontend: React 19, TypeScript, Vite 8, Mapbox GL JS 3 | `web/` | `npm run build`, `npm run lint`, `npm test` (inside `web/`) |
 | Backend: FastAPI, httpx, Pydantic, psycopg 3, sgp4 | `api/` | `.venv/bin/pytest -q` (inside `api/`; needs no keys and no network) |
+| Offline study (V4): httpx, numpy | `ml/` | `uv run pytest -q` (inside `ml/`; no keys, no network, no data). Runs only on the author's machine: never deployed, never touches the database; `ml/data/` is never committed |
 | Container: one image serves site and API | root `Dockerfile` | `docker build -t fogoemfoco . && docker run --rm -p 8000:8000 fogoemfoco`, then `curl -s localhost:8000/api/health` |
 | Vercel: serverless API plus static site, one daily cron | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string; Hobby allows one cron run per day; the function runs in `pdx1`, next to the database |
 

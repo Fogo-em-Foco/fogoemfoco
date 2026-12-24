@@ -33,6 +33,23 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
+          cache-dependency-glob: api/uv.lock
+          python-version: "3.12"
+      - run: uv sync --frozen --group dev
+      - run: uv run pytest -q
+
+  # Estudo offline da V4: só os testes, sem rede, sem chave e sem os dados.
+  ml:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: ml/uv.lock
           python-version: "3.12"
       - run: uv sync --frozen --group dev
       - run: uv run pytest -q
