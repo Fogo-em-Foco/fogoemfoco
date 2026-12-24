@@ -43,7 +43,7 @@ from .config import (
     WIND_PAST_HOUR,
     WIND_TTL_SECONDS,
 )
-from .daily import rebuild_ready, run_daily
+from .daily import rebuild_ready, run_daily, today_utc
 from .db import DatabaseUnavailable, PostgresStore, connect
 from .firms import Detection, FirmsError, fetch_world, read_stored
 from .geojson import encode
@@ -304,6 +304,39 @@ async def cron_daily(authorization: str | None = Header(default=None)) -> JSONRe
     }
     # Se nenhum dia foi gravado, o log da Vercel mostra o disparo como falha.
     return JSONResponse(body, status_code=200 if any(r.status == "saved" for r in results) else 502)
+
+
+@asynccontextmanager
+async def open_forecast() -> AsyncIterator[tuple]:
+    """O banco e o modelo da previsão. Importados só aqui: o resto do site não carrega nada disso."""
+    from .forecast_db import PostgresForecastStore
+    from .forecast_model import load_model
+
+    async with connect() as conn:
+        yield PostgresForecastStore(conn), load_model()
+
+
+@app.get("/api/cron/forecast")
+async def cron_forecast(authorization: str | None = Header(default=None)) -> JSONResponse:
+    """Grava a previsão do dia UTC que acabou de começar. Mesma proteção da coleta diária."""
+    if not os.environ.get("CRON_SECRET"):
+        raise HTTPException(status_code=503, detail="CRON_SECRET não configurado")
+    if not _cron_authorized(authorization):
+        raise HTTPException(status_code=401, detail="não autorizado")
+    from .forecast import run_forecast
+
+    try:
+        async with open_forecast() as (store, model):
+            report = await run_forecast(store, model, today_utc())
+    except DatabaseUnavailable as exc:
+        raise HTTPException(status_code=503, detail=f"banco indisponível: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 - tabela ausente, dado estragado: 503, sem detalhe
+        logger.warning("previsão: %s", exc.__class__.__name__)
+        raise HTTPException(status_code=503, detail=f"previsão não gravada: {exc.__class__.__name__}") from exc
+    if report.status == "failed" or report.problems:
+        logger.warning("previsão de %s: %s (%s) %s", report.day, report.status, report.detail, report.problems)
+    body = {**vars(report), "day": report.day.isoformat()}
+    return JSONResponse(body, status_code=502 if report.status == "failed" else 200)
 
 
 @app.get("/api/config")
