@@ -5,6 +5,7 @@ import gzip
 import json
 import logging
 from datetime import datetime
+from functools import lru_cache
 
 from .firms import Detection
 from .frp import frp_band
@@ -13,6 +14,8 @@ from .ranking import summarize
 logger = logging.getLogger(__name__)
 
 
+# Os horários se repetem: ~100 mil detecções por dia em no máximo 1.440 minutos.
+@lru_cache(maxsize=4096)
 def _utc(value: datetime) -> str:
     return value.strftime("%Y-%m-%dT%H:%M:%SZ")
 

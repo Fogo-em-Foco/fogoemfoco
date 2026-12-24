@@ -140,3 +140,10 @@ def test_key_never_leaks(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCapt
 def test_day_range_is_bounded(day_range: int) -> None:
     with pytest.raises(ValueError):
         asyncio.run(fetch_world(day=DAY, day_range=day_range))
+
+
+def test_short_long_and_blank_rows() -> None:
+    cut = ROW.rsplit(",", 1)[0]
+    detections, invalid = parse_csv("\n".join([HEADER, ROW, "", cut, ROW + ",extra"]))
+    # Em branco não é registro; cortada é inválida; coluna a mais não atrapalha.
+    assert (len(detections), invalid) == (2, 1)
