@@ -1071,3 +1071,20 @@ test('a nearly empty day never shows a zero average, a shared first place or a s
   expect(all).not.toContain('é a hora com mais')
   expect(all).not.toMatch(/^1 detecções/m)
 })
+
+test('an empty today offers the day before, in both languages, until detections arrive', async () => {
+  await open('/en/', false)
+  expect(text('.sidebar .status')).toBe('No detections today so far. The day starts at 00:00 UTC (21:00 GMT-3). View yesterday')
+  await act(async () => root.unmount())
+  requests = []
+  await open('/pt/', false)
+  expect(text('.sidebar .status a')).toBe('Ver ontem')
+  features = [spot]
+  await click('.sidebar .status a')
+  expect(window.location.pathname).toBe('/pt/22122026')
+  expect(days()).toEqual(['2026-12-23', '2026-12-22'])
+  expect(document.querySelector('.sidebar .status a')).toBeNull()
+  await goBack()
+  expect(text('.sidebar .status-total')).toContain('1 detecções')
+  expect(document.querySelector('.sidebar .status a')).toBeNull()
+})

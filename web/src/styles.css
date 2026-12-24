@@ -265,6 +265,11 @@ a {
   font-size: 14px;
 }
 
+/* "Ver ontem" nunca se divide entre duas linhas. */
+.status a {
+  white-space: nowrap;
+}
+
 .status-total strong {
   display: block;
   font-size: 38px;
