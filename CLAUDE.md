@@ -30,7 +30,7 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 |---|---|---|
 | Frontend: React 19, TypeScript, Vite 8, Mapbox GL JS 3 | `web/` | `npm run build`, `npm run lint`, `npm test` (inside `web/`) |
 | Backend: FastAPI, httpx, Pydantic, psycopg 3, sgp4 | `api/` | `.venv/bin/pytest -q` (inside `api/`; needs no keys and no network) |
-| Offline study (V4): httpx, numpy, scikit-learn, matplotlib, LightGBM, H3 | `ml/` | `uv run pytest -q` (inside `ml/`; no keys, no network, no data). Runs only on the author's machine: never deployed, never touches the database; `ml/data/` is never committed |
+| Offline study (V4): httpx, numpy, scikit-learn, matplotlib, LightGBM, H3 | `ml/` | `uv run pytest -q` (inside `ml/`; no keys, no network, no data). Runs only on the author's machine: never deployed, never touches the database; `ml/data/` is never committed. The inputs live in `api/app/forecast_inputs.py`, shared with the server; the frozen `api/data/forecast-model.npz` does not change before the final test (DEC-042) |
 | Container: one image serves site and API | root `Dockerfile` | `docker build -t fogoemfoco . && docker run --rm -p 8000:8000 fogoemfoco`, then `curl -s localhost:8000/api/health` |
 | Vercel: serverless API plus static site, one daily cron | `main.py`, `vercel.json`, `requirements.txt` | do not break them; `includeFiles` must stay a single glob string; Hobby allows one cron run per day; the function runs in `pdx1`, next to the database |
 

@@ -79,6 +79,8 @@ Two things changed because of this, **after** seeing results: every month now us
 
 ## What to be careful about
 
+- **Measured before a small fix.** The gains above were measured before two small precision fixes, made when the model was frozen (64-bit sums and weather rounded to 2 decimals).
+
 - **Clouds do not say whether there is fire.** They hide it from the satellite. The model predicts detections, so this is a fair clue, but a low probability under clouds does not mean that there is no fire.
 - **Many ideas, same four months.** The more ideas are tried, the more likely it is that one looks good by luck. That is why the search stopped here and why the final test uses days nobody analyzed.
 - **The rule was completed along the way.** The history group had been seen in two months before the rule was written, and clouds were separated from the other GFS fields after a first result.
