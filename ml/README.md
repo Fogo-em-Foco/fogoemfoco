@@ -6,6 +6,8 @@ This folder is not part of the site. It is never deployed and does not touch the
 
 **Result:** the model passed the rules set beforehand, the main one by a hair (10.17% better than the best simple reference; 10% was needed). See [REPORT.md](REPORT.md).
 
+**Second phase:** the same detections in H3 hexagons, with LightGBM. Step 1 is in [COMPARISON.md](COMPARISON.md); weather comes next.
+
 ## Data
 
 - NOAA-20 and NOAA-21 (VIIRS), 2024-12-21 to 2026-12-20, from the FIRMS area API in windows of up to 5 days.
@@ -40,6 +42,8 @@ uv run python model.py train         # about 2 minutes, up to 4 GB of memory
 uv run python model.py test          # once only: refuses to run again
 uv run python report.py              # charts, maps and table in report/
 uv run python margin.py              # how much the gain varies between weeks
+uv run python hexes.py               # second phase: the same detections in H3 hexagons
+uv run python compare.py 2026-02     # second phase: compares the models in one month
 uv run pytest -q                     # no key, network or data needed
 ```
 
