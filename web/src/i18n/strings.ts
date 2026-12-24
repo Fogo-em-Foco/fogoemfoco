@@ -18,6 +18,7 @@ const en = {
   outOfRangeTitle: 'Date unavailable.',
   outOfRange: (previous: number) => `The site shows today and the previous ${previous} days.`,
   viewToday: 'View today',
+  viewYesterday: 'View yesterday',
   staleTitle: 'Delayed data:',
   stale: (hours: number) => `no new detections for more than ${hours} hours.`,
   refreshFailedTitle: 'The last update failed.',
@@ -71,6 +72,11 @@ const en = {
 
   factTitle: 'Data fact',
   factsTab: 'Facts',
+  factsNoneTodayTitle: 'No facts for today yet.',
+  factsNoneToday: "They will appear here when the day's first detections arrive.",
+  factsNoneDay: 'No facts for this day.',
+  factsLoading: 'Loading facts…',
+  factsUnavailable: "Facts will appear once the day's data loads.",
   countriesTab: 'Countries',
   rankingNote: 'Most detections of the day. It does not show burned area.',
   factCountries: {
@@ -196,6 +202,7 @@ const pt: Strings = {
   outOfRangeTitle: 'Data indisponível.',
   outOfRange: (previous) => `O site mostra hoje e os ${previous} dias anteriores.`,
   viewToday: 'Ver hoje',
+  viewYesterday: 'Ver ontem',
   staleTitle: 'Dados atrasados:',
   stale: (hours) => `sem detecções novas há mais de ${hours} horas.`,
   refreshFailedTitle: 'A última atualização falhou.',
@@ -248,6 +255,11 @@ const pt: Strings = {
 
   factTitle: 'Curiosidade dos dados',
   factsTab: 'Curiosidades',
+  factsNoneTodayTitle: 'Ainda sem curiosidades hoje.',
+  factsNoneToday: 'Elas aparecem aqui quando chegarem as primeiras detecções do dia.',
+  factsNoneDay: 'Sem curiosidades para este dia.',
+  factsLoading: 'Carregando curiosidades…',
+  factsUnavailable: 'As curiosidades aparecem quando os dados do dia carregarem.',
   countriesTab: 'Países',
   rankingNote: 'Mais detecções no dia. Não mostra a área queimada.',
   factCountries: {

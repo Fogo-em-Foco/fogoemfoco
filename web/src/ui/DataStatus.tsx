@@ -1,5 +1,5 @@
-import { useEffect, useState, type MouseEvent } from 'react'
-import { DAYS_SHOWN, pathForDay, type Selection } from '../data/day'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+import { DAYS_SHOWN, pathForDay, shiftDay, type Selection } from '../data/day'
 import { isStale, STALE_AFTER_HOURS } from '../data/freshness'
 import type { DataState } from '../data/useHotspots'
 import { formatAge } from '../i18n/format'
@@ -12,6 +12,20 @@ const NOW_TICK_MS = 60_000
 
 type DataStatusProps = { selection: Selection; today: string; data: DataState; onRetry: () => void }
 
+/** Troca de dia sem recarregar a página; com Ctrl, Cmd, Shift ou Alt, o navegador decide. */
+function DayLink({ path, children }: { path: string; children: ReactNode }) {
+  const go = (event: MouseEvent) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    navigate(path)
+  }
+  return (
+    <a href={path} onClick={go}>
+      {children}
+    </a>
+  )
+}
+
 export function DataStatus({ selection, today, data, onRetry }: DataStatusProps) {
   const { language, t, format } = useLanguage()
   const [now, setNow] = useState(() => Date.now())
@@ -23,21 +37,13 @@ export function DataStatus({ selection, today, data, onRetry }: DataStatusProps)
 
   if (selection.kind !== 'day') {
     const invalid = selection.kind === 'invalid'
-    const path = pathForDay(language, today, today)
-    const goToday = (event: MouseEvent) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      event.preventDefault()
-      navigate(path)
-    }
     return (
       <section className="status">
         <div role="status">
           <p className="notice">
             <strong>{invalid ? t.invalidTitle : t.outOfRangeTitle}</strong>{' '}
             {invalid ? t.invalid : t.outOfRange(DAYS_SHOWN - 1)}{' '}
-            <a href={path} onClick={goToday}>
-              {t.viewToday}
-            </a>
+            <DayLink path={pathForDay(language, today, today)}>{t.viewToday}</DayLink>
           </p>
         </div>
       </section>
@@ -54,7 +60,16 @@ export function DataStatus({ selection, today, data, onRetry }: DataStatusProps)
       {data.status === 'loading' && <p className="status-total">{t.loading(day)}</p>}
       {data.status === 'ready' &&
         (data.hotspots.length === 0 ? (
-          <p className="status-total">{isToday ? t.emptyToday : t.emptyDay(day)}</p>
+          <p className="status-total">
+            {isToday ? t.emptyToday : t.emptyDay(day)}
+            {/* O dia UTC vira às 21:00 no Brasil, e as primeiras detecções ainda demoram. */}
+            {isToday && (
+              <>
+                {' '}
+                <DayLink path={pathForDay(language, shiftDay(today, -1), today)}>{t.viewYesterday}</DayLink>
+              </>
+            )}
+          </p>
         ) : (
           <p className="status-total">
             <strong>{format.integer(data.hotspots.length)}</strong> {isToday ? t.totalToday(day) : t.totalOnDay(day)}

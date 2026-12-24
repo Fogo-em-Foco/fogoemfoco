@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { computeFacts } from '../data/facts'
 import type { Hotspot, HotspotsMeta } from '../data/types'
+import type { DataState } from '../data/useHotspots'
 import { useLanguage } from '../i18n/language'
 import { buildFacts, type Fact } from './factList'
 
@@ -10,9 +11,34 @@ const SECONDS = Array.from({ length: SECONDS_PER_FACT }, (_, second) => second)
 
 export type FactsTab = 'facts' | 'countries'
 type TabProps = { tab: FactsTab; onTab: (tab: FactsTab) => void }
-type DataFactProps = TabProps & { hotspots: Hotspot[]; meta: HotspotsMeta; day: string; isToday: boolean }
+type DayProps = TabProps & { day: string; isToday: boolean }
 
-export function DataFact({ hotspots, meta, day, isToday, ...tabs }: DataFactProps) {
+/** O cartão fica sempre no lugar: sem curiosidades, diz por quê. */
+export function DataFact({ data, ...rest }: DayProps & { data: DataState }) {
+  const { t } = useLanguage()
+  if (data.status === 'loading') return <FactMessage text={t.factsLoading} />
+  if (data.status === 'error') return <FactMessage text={t.factsUnavailable} />
+  if (data.hotspots.length > 0) return <DayFacts hotspots={data.hotspots} meta={data.meta} {...rest} />
+  if (rest.isToday) return <FactMessage title={t.factsNoneTodayTitle} text={t.factsNoneToday} />
+  return <FactMessage text={t.factsNoneDay} />
+}
+
+function FactMessage({ title, text }: { title?: string; text: string }) {
+  const { t } = useLanguage()
+  return (
+    <section className="facts" aria-label={t.factTitle}>
+      <header className="facts-header">
+        <h2 className="block-title">{t.factsTab}</h2>
+      </header>
+      <p className="facts-message">
+        {title && <strong>{title} </strong>}
+        {text}
+      </p>
+    </section>
+  )
+}
+
+function DayFacts({ hotspots, meta, day, isToday, ...tabs }: DayProps & { hotspots: Hotspot[]; meta: HotspotsMeta }) {
   const page = useLanguage()
   const totals = useMemo(() => computeFacts(hotspots), [hotspots])
   if (!totals) return null

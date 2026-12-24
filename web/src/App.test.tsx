@@ -539,6 +539,7 @@ test('arrow keys load only the day where the person stops', async () => {
 test('no detections, failure and wrong dates say different things', async () => {
   await open('/pt/20122026', false)
   expect(text('.sidebar .status')).toBe('Sem dados para 20/12/2026.')
+  expect(text('.facts-message')).toBe('Sem curiosidades para este dia.')
   await act(async () => root.unmount())
 
   failing = true
@@ -546,6 +547,7 @@ test('no detections, failure and wrong dates say different things', async () => 
   await open('/pt/20122026', false)
   expect(text('.sidebar .notice')).toContain('Dados indisponíveis no momento.')
   expect(text('.sidebar .status')).not.toContain('Sem dados')
+  expect(text('.facts-message')).toBe('As curiosidades aparecem quando os dados do dia carregarem.')
   failing = false
   features = [spot]
   await click('.sidebar .notice button')
@@ -1070,4 +1072,46 @@ test('a nearly empty day never shows a zero average, a shared first place or a s
   expect(all).not.toContain('por minuto')
   expect(all).not.toContain('é a hora com mais')
   expect(all).not.toMatch(/^1 detecções/m)
+})
+
+test('an empty today offers the day before, in both languages, until detections arrive', async () => {
+  await open('/en/', false)
+  expect(text('.sidebar .status')).toBe('No detections today so far. The day starts at 00:00 UTC (21:00 GMT-3). View yesterday')
+  expect(text('.facts-message')).toBe("No facts for today yet. They will appear here when the day's first detections arrive.")
+  expect(document.querySelector('.facts button')).toBeNull()
+  await act(async () => root.unmount())
+  requests = []
+  await open('/pt/', false)
+  expect(text('.sidebar .status a')).toBe('Ver ontem')
+  expect(text('.facts-message')).toBe(
+    'Ainda sem curiosidades hoje. Elas aparecem aqui quando chegarem as primeiras detecções do dia.',
+  )
+  features = [spot]
+  await click('.sidebar .status a')
+  expect(window.location.pathname).toBe('/pt/22122026')
+  expect(days()).toEqual(['2026-12-23', '2026-12-22'])
+  expect(document.querySelector('.sidebar .status a')).toBeNull()
+  await goBack()
+  expect(text('.sidebar .status-total')).toContain('1 detecções')
+  expect(document.querySelector('.sidebar .status a')).toBeNull()
+})
+
+test('the fact card is always there: loading, then waiting for today, then the facts by themselves', async () => {
+  const answer = globalThis.fetch
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  vi.stubGlobal('fetch', async (...call: Parameters<typeof fetch>) => {
+    if (String(call[0]).includes('/api/focos')) await held
+    return answer(...call)
+  })
+  await open('/pt/', false)
+  expect(text('.facts-message')).toBe('Carregando curiosidades…')
+  release()
+  await settle()
+  expect(text('.facts-message')).toContain('Ainda sem curiosidades hoje.')
+  features = [spot]
+  await act(async () => vi.advanceTimersByTimeAsync(10 * 60 * 1000))
+  await settle()
+  expect(document.querySelector('.facts-message')).toBeNull()
+  expect(text('.facts-position')).toContain('1 de ')
 })

@@ -151,10 +151,9 @@ export function Sidebar({ selection, today, data, onRetry, tracks, wind, open, o
             <Tracks {...tracks} />
             <Wind {...wind} />
           </div>
-          {selection.kind === 'day' && data.status === 'ready' && (
+          {selection.kind === 'day' && (
             <DataFact
-              hotspots={data.hotspots}
-              meta={data.meta}
+              data={data}
               day={selection.day}
               isToday={selection.isToday}
               tab={factsTab}

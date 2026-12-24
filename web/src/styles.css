@@ -265,6 +265,11 @@ a {
   font-size: 14px;
 }
 
+/* "Ver ontem" nunca se divide entre duas linhas. */
+.status a {
+  white-space: nowrap;
+}
+
 .status-total strong {
   display: block;
   font-size: 38px;
@@ -353,6 +358,22 @@ a {
 .facts .block-title,
 .facts-position {
   font-size: 11.5px;
+}
+
+/* Sem curiosidades para mostrar: a mensagem ocupa o lugar delas. */
+.facts-message {
+  margin: auto 0;
+  font-size: clamp(13px, 5cqh, 16px);
+  line-height: 1.45;
+  color: #cdd6e6;
+}
+
+.facts-message strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: clamp(16px, 8cqh, 22px);
+  line-height: 1.25;
+  color: #eef2fa;
 }
 
 /* Por cima das metades clicáveis do cartão. */
