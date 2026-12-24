@@ -8,7 +8,7 @@ A small site that shows satellite heat detections (hotspots) from the NASA FIRMS
 
 ## Hard rules
 
-- Single detection source: the NASA FIRMS area API, products `VIIRS_NOAA20_NRT` and `VIIRS_NOAA21_NRT` (DEC-022). Never call SIPAM/CENSIPAM, INPE, IBAMA, GOES or any other fire-data provider. One exception (DEC-037): the offline study in `ml/` may use the final version of the same satellites, `VIIRS_NOAA20_SP` and `VIIRS_NOAA21_SP`, up to 2026-09-30; the site never does.
+- Single detection source: the NASA FIRMS area API, products `VIIRS_NOAA20_NRT` and `VIIRS_NOAA21_NRT` (DEC-022). Never call SIPAM/CENSIPAM, INPE, IBAMA, GOES or any other fire-data provider. One exception (DEC-037): the offline study in `ml/` may use the final version of the same satellites, `VIIRS_NOAA20_SP` and `VIIRS_NOAA21_SP`, up to 2026-09-30; the site never does. The study also uses NOAA GFS weather forecasts issued the day before (DEC-039).
 - A detection is not a confirmed fire, and its coordinate is a pixel estimate, not the exact ground location.
 - Marker color and size encode FRP (radiative power, MW) only, in the bands defined by DEC-013 and shown in the legend. Never label them severity, risk, or fire size.
 - Keep the screen minimal (DEC-025): globe, markers, one collapsible sidebar (with the 30-day timeline, the satellite tracks switch, the wind switch and the card with the facts and the country ranking), the detail card of the selected detection, and the short reduced-motion notice that a click on the wind switch opens. No other menu, footer, chat, page, database, or ingestion job without the author's approval.
