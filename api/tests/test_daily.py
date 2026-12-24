@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import gzip
+import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app import daily, main as main_module
 from app.config import CRON_MAX_RECOVERED_DAYS, RAW_RETENTION_DAYS
-from app.daily import GlobalDay, days_to_collect, run_daily, summarize
+from app.daily import GlobalDay, days_to_collect, rebuild_ready, run_daily, summarize
 from app.db import UPSERT_DAY_SQL, DatabaseUnavailable, day_params
 from app.firms import FirmsError, SourceCsv, parse_csv
 
@@ -45,6 +46,8 @@ class MemoryStore:
     def __init__(self, saved: dict[date, object] | None = None) -> None:
         self.rows: dict[date, object] = dict(saved or {})
         self.purged_before: date | None = None
+        self.raw: dict[date, dict[str, bytes]] = {}
+        self.ready: dict[date, tuple[bytes, datetime]] = {}
 
     async def settled_days(self, start: date, end: date) -> set[date]:
         return {day for day in self.rows if start <= day <= end}
@@ -56,6 +59,15 @@ class MemoryStore:
     async def purge_raw(self, before: date) -> int:
         self.purged_before = before
         return 0
+
+    async def days_without_ready(self) -> list[date]:
+        return sorted(self.raw.keys() - self.ready.keys(), reverse=True)
+
+    async def raw_with_time(self, day: date) -> tuple[dict[str, bytes], datetime] | None:
+        return self.raw[day], FETCHED
+
+    async def save_ready(self, day: date, body: bytes, fetched_at: datetime) -> None:
+        self.ready[day] = (body, fetched_at)
 
 
 def every_day_until(today: date) -> dict[date, object]:
@@ -228,6 +240,47 @@ def test_out_of_time_postpones_instead_of_being_killed(monkeypatch: pytest.Monke
     assert asked == [] and {r.status for r in results} == {"postponed"}
 
 
+def test_a_day_is_saved_even_without_its_ready_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_):
+        raise RuntimeError("sem países")
+
+    monkeypatch.setattr(daily, "ready_body", broken)
+    summary = summarize(DAY, real_sources(), fetched_at=FETCHED)
+    assert summary is not None and summary.total > 0 and summary.ready is None
+
+
+def raw_day(day: date) -> dict[str, bytes]:
+    summary = summarize(day, real_sources(day), fetched_at=FETCHED)
+    assert summary is not None
+    return summary.raw
+
+
+def test_missing_ready_answers_are_rebuilt_without_firms(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = use_sources(monkeypatch)
+    store = MemoryStore()
+    bad = {"VIIRS_NOAA20_NRT": b"not gzip", "VIIRS_NOAA21_NRT": b"not gzip"}
+    older = DAY - timedelta(days=2)
+    store.raw = {DAY: raw_day(DAY), DAY - timedelta(days=1): bad, older: raw_day(older)}
+    # O dia com CSV estragado não impede os outros.
+    assert asyncio.run(rebuild_ready(store, started=time.monotonic())) == 2
+    assert asked == [] and set(store.ready) == {DAY, older}
+    expected = summarize(DAY, real_sources(), fetched_at=FETCHED)
+    assert expected is not None and store.ready[DAY] == (expected.ready, FETCHED)
+
+
+def test_rebuilding_stops_when_time_is_over_and_never_raises() -> None:
+    store = MemoryStore()
+    store.raw = {DAY: raw_day(DAY)}
+    late = time.monotonic() - daily.CRON_REBUILD_BUDGET_SECONDS - 1
+    assert asyncio.run(rebuild_ready(store, started=late)) == 0
+
+    class NoTable(MemoryStore):
+        async def days_without_ready(self) -> list[date]:
+            raise RuntimeError("sem tabela")
+
+    assert asyncio.run(rebuild_ready(NoTable(), started=time.monotonic())) == 0
+
+
 # --- rota ------------------------------------------------------------------
 
 
@@ -269,6 +322,17 @@ def test_cron_saves_and_reports(monkeypatch: pytest.MonkeyPatch) -> None:
     assert response.status_code == 200
     assert [d["status"] for d in response.json()["days"]] == ["saved"] * (3 + CRON_MAX_RECOVERED_DAYS)
     assert len(store.rows) == 3 + CRON_MAX_RECOVERED_DAYS
+    assert response.json()["ready_rebuilt"] == 0
+
+
+def test_cron_rebuilds_missing_ready_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CRON_SECRET", "s3cret")
+    use_sources(monkeypatch)
+    store = MemoryStore()
+    store.raw = {DAY: raw_day(DAY)}
+    use_store(monkeypatch, store)
+    assert call_cron().json()["ready_rebuilt"] == 1
+    assert set(store.ready) == {DAY}
 
 
 def test_cron_is_502_when_nothing_was_saved(monkeypatch: pytest.MonkeyPatch) -> None:

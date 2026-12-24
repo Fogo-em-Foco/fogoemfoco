@@ -18,12 +18,14 @@ from .config import (
     CRON_BUDGET_SECONDS,
     CRON_LOOKBACK_DAYS,
     CRON_MAX_RECOVERED_DAYS,
+    CRON_REBUILD_BUDGET_SECONDS,
     KEEP_STORED_BELOW,
     RAW_RETENTION_DAYS,
 )
 from .countries import locate
 from .firms import FirmsError, SourceCsv, fetch_sources
 from .frp import FRP_BANDS, frp_band
+from .geojson import ready_body
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +43,7 @@ class GlobalDay:
     invalid: int
     raw: dict[str, bytes]  # produto da FIRMS -> CSV original em gzip
     fetched_at: datetime
+    ready: bytes | None = None  # resposta de /api/focos já montada; sem ela, o servidor monta na hora
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,9 @@ class DailyStore(Protocol):
     async def settled_days(self, start: date, end: date) -> set[date]: ...
     async def save_day(self, summary: GlobalDay) -> bool: ...
     async def purge_raw(self, before: date) -> int: ...
+    async def days_without_ready(self) -> list[date]: ...
+    async def raw_with_time(self, day: date) -> tuple[dict[str, bytes], datetime] | None: ...
+    async def save_ready(self, day: date, body: bytes, fetched_at: datetime) -> None: ...
 
 
 def today_utc() -> date:
@@ -83,6 +89,8 @@ def summarize(day: date, sources: list[SourceCsv], *, fetched_at: datetime) -> G
     countries = Counter(locate([(d.longitude, d.latitude) for d in detections]))
     no_country = countries.pop(None, 0)
     bands = Counter(frp_band(d.frp) for d in detections)
+    # mtime=0: o mesmo CSV gera sempre os mesmos bytes.
+    raw = {source.source: gzip.compress(source.text.encode(), 9, mtime=0) for source in sources}
     return GlobalDay(
         day=day,
         total=len(detections),
@@ -93,10 +101,19 @@ def summarize(day: date, sources: list[SourceCsv], *, fetched_at: datetime) -> G
         no_country=no_country,
         max_frp=max(d.frp for d in detections),
         invalid=sum(source.invalid for source in sources),
-        # mtime=0: o mesmo CSV gera sempre os mesmos bytes.
-        raw={source.source: gzip.compress(source.text.encode(), 9, mtime=0) for source in sources},
+        raw=raw,
         fetched_at=fetched_at,
+        ready=_ready_or_none(day, raw, fetched_at),
     )
+
+
+def _ready_or_none(day: date, raw: dict[str, bytes], fetched_at: datetime) -> bytes | None:
+    """A resposta pronta é só um atalho: não conseguir montá-la não impede guardar o dia."""
+    try:
+        return ready_body(raw, fetched_at)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("resposta pronta de %s não montada: %s", day, exc.__class__.__name__)
+        return None
 
 
 async def collect_day(day: date) -> GlobalDay | None:
@@ -159,3 +176,25 @@ async def run_daily(store: DailyStore, *, today: date | None = None) -> list[Day
         except Exception as exc:  # noqa: BLE001 - os dias já estão gravados; a limpeza fica para amanhã
             logger.warning("limpeza dos brutos: %s", exc.__class__.__name__)
     return report
+
+
+async def rebuild_ready(store: DailyStore, *, started: float) -> int:
+    """Refaz, sem consultar a FIRMS, as respostas que faltam ou são de outra versão.
+
+    Nada aqui derruba a coleta: o dia sem resposta pronta só fica mais lento de abrir.
+    """
+    rebuilt = 0
+    if time.monotonic() - started > CRON_REBUILD_BUDGET_SECONDS:
+        return rebuilt  # nem a consulta: ela também gasta dos 300 s
+    try:
+        for day in await store.days_without_ready():
+            if time.monotonic() - started > CRON_REBUILD_BUDGET_SECONDS:
+                break
+            stored = await store.raw_with_time(day)
+            body = await asyncio.to_thread(_ready_or_none, day, *stored) if stored else None
+            if body is not None and stored is not None:
+                await store.save_ready(day, body, stored[1])
+                rebuilt += 1
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("respostas prontas: %s", exc.__class__.__name__)
+    return rebuilt

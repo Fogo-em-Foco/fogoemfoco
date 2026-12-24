@@ -36,6 +36,7 @@ GOOD = GlobalDay(
     invalid=0,
     raw={"VIIRS_NOAA20_NRT": b"good20", "VIIRS_NOAA21_NRT": b"good21"},
     fetched_at=datetime(2026, 12, 4, 6, tzinfo=timezone.utc),
+    ready=b"ready",
 )
 
 
@@ -48,7 +49,7 @@ def with_store(scenario):
             store = PostgresStore(conn)
             await store.apply_schema()
             await store.apply_schema()  # idempotente
-            await conn.execute("TRUNCATE daily_global, raw_detections")
+            await conn.execute("TRUNCATE daily_global, raw_detections, ready_days")
             return await scenario(store)
 
     return asyncio.run(run())
@@ -139,7 +140,7 @@ def test_schema_does_not_touch_the_old_brazil_table() -> None:
     """
 
     async def scenario(store: PostgresStore):
-        await store.conn.execute("DROP TABLE IF EXISTS daily_summary, daily_global, raw_detections")
+        await store.conn.execute("DROP TABLE IF EXISTS daily_summary, daily_global, raw_detections, ready_days")
         await store.conn.execute(old_schema)
         await store.conn.execute(
             "INSERT INTO daily_summary (date, total_detections, by_state, by_frp_band, is_complete)"
@@ -196,3 +197,82 @@ def test_a_slow_read_gives_up_early_so_nasa_can_answer(monkeypatch: pytest.Monke
     started = time.monotonic()
     assert with_store(scenario) is False
     assert time.monotonic() - started < 3
+
+
+def test_a_ready_answer_only_counts_for_the_same_version_and_csv() -> None:
+    """Versão antiga ou CSV de outra coleta: não é entregue e volta para a fila."""
+    changes = [
+        "UPDATE ready_days SET version = version - 1",
+        "UPDATE raw_detections SET fetched_at = fetched_at + interval '1 hour'",
+        "UPDATE raw_detections SET fetched_at = fetched_at + interval '1 hour' WHERE source LIKE '%20_NRT'",
+        "DELETE FROM raw_detections WHERE source LIKE '%20_NRT'",
+    ]
+
+    async def scenario(store: PostgresStore):
+        answers = []
+        for change in changes:
+            await store.save_day(GOOD)
+            answers.append((await store.ready_day(DAY), await store.days_without_ready()))
+            await store.conn.execute(change)
+            answers.append((await store.ready_day(DAY), await store.days_without_ready()))
+        return answers
+
+    good = ((b"ready", True), [])
+    # Sem os dois CSV da mesma coleta não há de onde refazer: só a coleta resolve.
+    assert with_store(scenario) == [good, (None, [DAY]), good, (None, [DAY]), good, (None, []), good, (None, [])]
+
+
+def test_ready_follows_the_day_and_its_age() -> None:
+    async def scenario(store: PostgresStore):
+        early = datetime(2026, 12, 3, 23, 59, tzinfo=timezone.utc)
+        await store.save_day(replace(GOOD, fetched_at=early))
+        recent = await store.ready_day(DAY)
+        await store.save_day(replace(GOOD, ready=None))  # não deu para montar: a antiga deixa de valer
+        stale = await store.ready_day(DAY)
+        stored = await store.raw_with_time(DAY)
+        await store.save_ready(DAY, b"rebuilt", stored[1])
+        rebuilt = await store.ready_day(DAY)
+        assert await store.save_day(replace(smaller(3, 3), ready=b"collapsed")) is False
+        kept = await store.ready_day(DAY)
+        await store.purge_raw(DAY + timedelta(days=1))
+        left = await (await store.conn.execute("SELECT count(*) AS n FROM ready_days")).fetchone()
+        return recent, stale, stored, rebuilt, kept, left["n"]
+
+    settled = (b"rebuilt", True)
+    assert with_store(scenario) == ((b"ready", False), None, (GOOD.raw, GOOD.fetched_at), settled, settled, 0)
+
+
+def test_without_the_ready_table_the_day_is_still_saved_and_read() -> None:
+    async def scenario(store: PostgresStore):
+        await store.conn.execute("DROP TABLE ready_days")
+        saved = await store.save_day(GOOD)
+        with pytest.raises(psycopg.errors.UndefinedTable):
+            await store.ready_day(DAY)
+        return saved, store.alive, await store.raw_day(DAY)
+
+    assert with_store(scenario) == (True, True, (GOOD.raw, True))
+
+
+def test_a_stalled_ready_write_does_not_cost_the_originals(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(db, "DB_OPERATION_TIMEOUT_SECONDS", 0.3)
+
+    async def scenario(store: PostgresStore):
+        async with connect(URL) as other, other.transaction():
+            await other.execute("LOCK TABLE ready_days IN ACCESS EXCLUSIVE MODE")
+            assert await store.save_day(GOOD) is True
+        async with connect(URL) as conn:
+            fresh = PostgresStore(conn)
+            return await stored(fresh), await fresh.ready_day(DAY), await fresh.days_without_ready()
+
+    assert with_store(scenario) == ((120_000, [b"good20", b"good21"]), None, [DAY])
+
+
+def test_every_table_is_closed_to_the_supabase_public_api() -> None:
+    async def scenario(store: PostgresStore):
+        cursor = await store.conn.execute(
+            "SELECT relname FROM pg_class WHERE relrowsecurity"
+            " AND relname IN ('daily_global', 'raw_detections', 'ready_days') ORDER BY relname"
+        )
+        return [row["relname"] for row in await cursor.fetchall()]
+
+    assert with_store(scenario) == ["daily_global", "raw_detections", "ready_days"]

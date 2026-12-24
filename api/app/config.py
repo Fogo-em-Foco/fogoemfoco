@@ -69,6 +69,9 @@ CRON_MAX_RECOVERED_DAYS = 4
 # Depois disto não começa outro dia. Com o prazo da FIRMS (90 s) e os do banco abaixo,
 # o pior caso cabe no maxDuration de 300 s da função na Vercel.
 CRON_BUDGET_SECONDS = 130.0
+# Refazer respostas prontas de versão antiga: depois disto não começa outra. Cada uma leva poucos
+# segundos, e o pior caso (ler, montar e gravar) ainda cabe nos 300 s.
+CRON_REBUILD_BUDGET_SECONDS = 200.0
 DB_OPERATION_TIMEOUT_SECONDS = 20.0
 # Leitura de um dia com alguém esperando na tela: passado isto, a FIRMS responde mais rápido.
 DB_READ_TIMEOUT_SECONDS = 6.0

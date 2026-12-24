@@ -2,7 +2,7 @@
 
 Buscar as detecções do mundo todo na NASA FIRMS, validar e entregar um GeoJSON para a
 tela. Um job diário guarda no Postgres o CSV bruto e os totais globais de cada dia UTC; os
-dias passados saem desse CSV. Sem proxy de URL arbitrária.
+dias passados saem dele, ou da resposta que o job já deixou pronta. Sem proxy de URL arbitrária.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import hmac
 import logging
 import os
 import re
+import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from os import PathLike
@@ -42,7 +43,7 @@ from .config import (
     WIND_PAST_HOUR,
     WIND_TTL_SECONDS,
 )
-from .daily import run_daily
+from .daily import rebuild_ready, run_daily
 from .db import DatabaseUnavailable, PostgresStore, connect
 from .firms import Detection, FirmsError, fetch_world, read_stored
 from .geojson import encode
@@ -88,27 +89,48 @@ app.add_middleware(
 )
 
 
-async def _load_day(day: date, *, today: date, timings: Timings) -> tuple[list[Detection], int, bool]:
-    """Um dia passado vem do CSV guardado; hoje, ou um dia que falte no banco, da FIRMS.
+async def _encode(detections: list[Detection], invalid: int, now: datetime, timings: Timings) -> bytes:
+    body = await asyncio.to_thread(encode, detections, invalid=invalid, generated_at=now)
+    timings.lap("encode")
+    return body
 
-    O último valor diz se veio do banco e já é definitivo."""
-    if day > today:
-        return [], 0, False  # relógio do visitante adiantado: o dia ainda não começou
-    if day == today:
+
+async def _ready_day(store: PostgresStore, day: date, timings: Timings) -> tuple[bytes, bool] | None:
+    """``None`` também se a leitura falhar: com a conexão viva, ainda dá para montar dos CSV."""
+    try:
+        ready = await store.ready_day(day)
+    except Exception as exc:  # noqa: BLE001
+        if not store.alive:
+            raise
+        logger.warning("dia %s: resposta pronta indisponível (%s)", day, exc.__class__.__name__)
+        ready = None
+    timings.lap("db-ready")
+    return ready
+
+
+async def _day_body(day: date, now: datetime, timings: Timings) -> tuple[bytes, bool]:
+    """Um dia passado vem pronto do banco, ou é montado dos CSV guardados; hoje, ou um dia que
+    falte no banco, vem da FIRMS. O segundo valor diz se veio do banco e já é definitivo."""
+    if day > now.date():
+        return await _encode([], 0, now, timings), False  # relógio do visitante adiantado: o dia ainda não começou
+    if day == now.date():
         detections, invalid = await fetch_world(day=day)
         timings.lap("firms")
-        return detections, invalid, False
+        return await _encode(detections, invalid, now, timings), False
     database_failed = False
     try:
         async with open_store() as store:
             timings.lap("db-connect")
+            ready = await _ready_day(store, day, timings)
+            if ready is not None:
+                return ready
             stored = await store.raw_day(day)
         timings.lap("db-read")
         if stored is not None:
             raw, settled = stored
             detections, invalid = await asyncio.to_thread(read_stored, raw)
             timings.lap("parse")
-            return detections, invalid, settled
+            return await _encode(detections, invalid, now, timings), settled
     except Exception as exc:  # noqa: BLE001 - sem o banco, a FIRMS ainda responde
         database_failed = True
         timings.lap("db-failed")
@@ -118,7 +140,7 @@ async def _load_day(day: date, *, today: date, timings: Timings) -> tuple[list[D
     if database_failed and not detections:
         # Sem o banco não dá para afirmar que o dia não tem dados: é falha, não vazio.
         raise FirmsError("banco indisponível e a FIRMS não devolveu detecções para o dia")
-    return detections, invalid, False
+    return await _encode(detections, invalid, now, timings), False
 
 
 async def _build(hours: int | None, day: date | None, timings: Timings) -> tuple[bytes, dict[str, str]]:
@@ -127,20 +149,17 @@ async def _build(hours: int | None, day: date | None, timings: Timings) -> tuple
     O cabeçalho nasce com o corpo: o "hoje" montado às 23:59 não vira dia passado às 00:01.
     """
     now = datetime.now(timezone.utc)
-    headers: dict[str, str] = {}
     if day is not None:
-        detections, invalid, settled = await _load_day(day, today=now.date(), timings=timings)
-        if day < now.date():
-            headers["Vercel-CDN-Cache-Control"] = CDN_SETTLED_DAY if settled else CDN_RECENT_DAY
-    else:
-        start = now - timedelta(hours=hours or DEFAULT_HOURS)
-        # A FIRMS só filtra por dia UTC: busca os dias que a janela toca e corta aqui.
-        detections, invalid = await fetch_world(day=start.date(), day_range=(now.date() - start.date()).days + 1)
-        detections = [detection for detection in detections if detection.acquired_at >= start]
-        timings.lap("firms")
-    body = await asyncio.to_thread(encode, detections, invalid=invalid, generated_at=now)
-    timings.lap("encode")
-    return body, headers
+        body, settled = await _day_body(day, now, timings)
+        if day >= now.date():
+            return body, {}
+        return body, {"Vercel-CDN-Cache-Control": CDN_SETTLED_DAY if settled else CDN_RECENT_DAY}
+    start = now - timedelta(hours=hours or DEFAULT_HOURS)
+    # A FIRMS só filtra por dia UTC: busca os dias que a janela toca e corta aqui.
+    detections, invalid = await fetch_world(day=start.date(), day_range=(now.date() - start.date()).days + 1)
+    detections = [detection for detection in detections if detection.acquired_at >= start]
+    timings.lap("firms")
+    return await _encode(detections, invalid, now, timings), {}
 
 
 @app.get("/api/health")
@@ -265,9 +284,11 @@ async def cron_daily(authorization: str | None = Header(default=None)) -> JSONRe
     if not _cron_authorized(authorization):
         raise HTTPException(status_code=401, detail="não autorizado")
 
+    started = time.monotonic()
     try:
         async with open_store() as store:
             results = await run_daily(store)
+            rebuilt = await rebuild_ready(store, started=started) if store.alive else 0
     except DatabaseUnavailable as exc:
         raise HTTPException(status_code=503, detail=f"banco indisponível: {exc}") from exc
     except Exception as exc:  # noqa: BLE001 - erro de banco (tabela ausente, por exemplo) vira 503, sem detalhe
@@ -279,6 +300,7 @@ async def cron_daily(authorization: str | None = Header(default=None)) -> JSONRe
         "days": [
             {"day": r.day.isoformat(), "status": r.status, "total": r.total, "detail": r.detail} for r in results
         ],
+        "ready_rebuilt": rebuilt,
     }
     # Se nenhum dia foi gravado, o log da Vercel mostra o disparo como falha.
     return JSONResponse(body, status_code=200 if any(r.status == "saved" for r in results) else 502)

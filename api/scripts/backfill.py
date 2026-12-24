@@ -5,6 +5,9 @@ Dentro de ``api/``, com ``FIRMS_MAP_KEY`` (e ``DATABASE_URL`` para gravar) no am
     set -a; source .env; set +a
     .venv/bin/python -m scripts.backfill                         # só calcula, não abre o banco
     .venv/bin/python -m scripts.backfill --write --init-schema   # grava; o autor confirma antes
+    .venv/bin/python -m scripts.backfill --write --init-schema --ready   # só monta as respostas prontas
+
+Com ``--ready``, as respostas saem dos CSV já guardados, sem consultar a FIRMS.
 
 Usa a mesma conta do job diário (``app.daily``). Pode ser repetido: pula dias já fechados.
 """
@@ -19,6 +22,7 @@ from app.config import RAW_RETENTION_DAYS
 from app.daily import collect_day, today_utc
 from app.db import PostgresStore, connect
 from app.firms import FirmsError
+from app.geojson import ready_body
 
 PAUSE_SECONDS = 1.0
 RETRIES = 3
@@ -70,6 +74,28 @@ async def run(days: list[date], store: PostgresStore | None) -> int:
     return 1 if problems else 0
 
 
+async def build_ready(store: PostgresStore) -> int:
+    done = problems = size = 0
+    for day in await store.days_without_ready():
+        stored = await store.raw_with_time(day)
+        if stored is None:
+            problems += 1
+            print(f"{day} sem os dois CSV da mesma coleta, nada gravado", file=sys.stderr)
+            continue
+        try:
+            body = await asyncio.to_thread(ready_body, *stored)
+        except Exception as exc:  # noqa: BLE001 - um dia estragado não impede os outros
+            problems += 1
+            print(f"{day} FALHOU, nada gravado: {exc.__class__.__name__}", file=sys.stderr)
+            continue
+        await store.save_ready(day, body, stored[1])
+        done += 1
+        size += len(body)
+        print(f"{day} resposta pronta {len(body) / 1e6:.2f}MB gravada", flush=True)
+    print(f"fim: {done} respostas gravadas, {problems} com problema, {size / 1e6:.1f} MB")
+    return 1 if problems else 0
+
+
 async def main(args: argparse.Namespace) -> int:
     yesterday = today_utc() - timedelta(days=1)
     end = args.end or yesterday
@@ -85,7 +111,7 @@ async def main(args: argparse.Namespace) -> int:
         if args.init_schema:
             await store.apply_schema()
             print("schema aplicado (só cria o que falta)")
-        return await run(days, store)
+        return await (build_ready(store) if args.ready else run(days, store))
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -94,9 +120,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--end", type=date.fromisoformat, help="último dia UTC, padrão ontem")
     parser.add_argument("--write", action="store_true", help="grava no banco; sem isto, só calcula")
     parser.add_argument("--init-schema", action="store_true", help="com --write, aplica db/schema_global.sql antes")
+    parser.add_argument("--ready", action="store_true", help="com --write, só monta as respostas prontas que faltam")
     args = parser.parse_args(argv)
     if args.init_schema and not args.write:
         parser.error("--init-schema exige --write")
+    if args.ready and not args.write:
+        parser.error("--ready exige --write")
+    if args.ready and (args.start or args.end):
+        parser.error("--ready vale para todos os dias guardados, sem --start nem --end")
     return args
 
 

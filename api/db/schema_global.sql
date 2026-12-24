@@ -29,5 +29,17 @@ CREATE TABLE IF NOT EXISTS raw_detections (
 -- Já vem comprimido: não gastar CPU tentando comprimir de novo.
 ALTER TABLE raw_detections ALTER COLUMN csv_gz SET STORAGE EXTERNAL;
 
+-- Resposta pronta de /api/focos, em gzip, uma por dia (~1,4 MB). É só um atalho: sai dos
+-- brutos acima, pode ser apagada sem perda e só vale se source_fetched_at for igual ao deles.
+CREATE TABLE IF NOT EXISTS ready_days (
+    day               DATE        PRIMARY KEY,
+    version           INTEGER     NOT NULL,
+    body              BYTEA       NOT NULL,
+    source_fetched_at TIMESTAMPTZ NOT NULL
+);
+
+ALTER TABLE ready_days ALTER COLUMN body SET STORAGE EXTERNAL;
+
 ALTER TABLE daily_global ENABLE ROW LEVEL SECURITY;
 ALTER TABLE raw_detections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ready_days ENABLE ROW LEVEL SECURITY;

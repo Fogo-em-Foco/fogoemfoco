@@ -195,10 +195,24 @@ CSV = {
 }
 
 
-def use_store(monkeypatch: pytest.MonkeyPatch, raw: dict[str, bytes] | None, *, broken: bool = False, settled: bool = True) -> list:
+def use_store(
+    monkeypatch: pytest.MonkeyPatch,
+    raw: dict[str, bytes] | None,
+    *,
+    broken: bool = False,
+    settled: bool = True,
+    ready: bytes | Exception | None = None,
+    alive: bool = True,
+) -> list:
+    """Devolve os dias em que os CSV foram pedidos."""
     asked: list = []
 
     class Store:
+        async def ready_day(self, day):
+            if isinstance(ready, Exception):
+                raise ready
+            return ready and (ready, settled)
+
         async def raw_day(self, day):
             asked.append(day)
             return raw and (raw, settled)
@@ -209,6 +223,7 @@ def use_store(monkeypatch: pytest.MonkeyPatch, raw: dict[str, bytes] | None, *, 
             raise RuntimeError("sem banco")
         yield Store()
 
+    Store.alive = alive
     monkeypatch.setattr(main_module, "open_store", fake_open)
     return asked
 
@@ -353,8 +368,8 @@ def test_failures_and_rolling_windows_never_reach_the_cdn(monkeypatch: pytest.Mo
     ("age", "in_database", "broken", "stages"),
     [
         (0, True, False, ["firms", "encode"]),
-        (5, True, False, ["db-connect", "db-read", "parse", "encode"]),
-        (5, False, False, ["db-connect", "db-read", "firms", "encode"]),
+        (5, True, False, ["db-connect", "db-ready", "db-read", "parse", "encode"]),
+        (5, False, False, ["db-connect", "db-ready", "db-read", "firms", "encode"]),
         (5, True, True, ["db-failed", "firms", "encode"]),
     ],
 )
@@ -369,3 +384,26 @@ def test_server_timing_names_each_stage(
         built, repeated = (client.get("/api/focos", params=params).headers["Server-Timing"] for _ in range(2))
     assert [re.fullmatch(r"([a-z-]+);dur=\d+", stage)[1] for stage in built.split(", ")] == stages
     assert re.fullmatch(r"memory;dur=\d+", repeated)
+
+
+@pytest.mark.parametrize(("settled", "seconds"), [(True, 86400), (False, 600)])
+def test_a_ready_answer_is_delivered_as_stored(monkeypatch: pytest.MonkeyPatch, settled: bool, seconds: int) -> None:
+    calls = use_fetch(monkeypatch, [])
+    asked = use_store(monkeypatch, None, ready=gzip.compress(b'{"ready":true}'), settled=settled)
+    with TestClient(main_module.app) as client:
+        response = client.get("/api/focos", params={"date": (today() - timedelta(days=5)).isoformat()})
+    assert (response.status_code, response.json(), calls, asked) == (200, {"ready": True}, [], [])
+    assert f"s-maxage={seconds}," in response.headers["Vercel-CDN-Cache-Control"]
+    assert re.fullmatch(r"db-connect;dur=\d+, db-ready;dur=\d+", response.headers["Server-Timing"])
+
+
+@pytest.mark.parametrize("alive", [True, False])
+def test_a_failed_ready_read_falls_back(monkeypatch: pytest.MonkeyPatch, alive: bool) -> None:
+    """Tabela ausente: monta dos CSV. Conexão perdida: vai à FIRMS."""
+    calls = use_fetch(monkeypatch, sample())
+    stored = {source: gzip.compress(text.encode()) for source, text in CSV.items()}
+    asked = use_store(monkeypatch, stored, ready=RuntimeError("sem tabela"), alive=alive)
+    day = today() - timedelta(days=5)
+    status, body = get_day(day)
+    assert (status, body["meta"]["total"]) == (200, len(sample()))
+    assert (asked, calls) == (([day], []) if alive else ([], [{"day": day}]))
