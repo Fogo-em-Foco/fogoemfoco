@@ -1,18 +1,19 @@
-"""Leitor de GRIB2 só para o vento do GFS a 10 m, nas grades mundiais de 1 e de 0,25 grau.
+"""Leitor de GRIB2 só para o GFS: o vento a 10 m do site e os campos da previsão (``read_field``).
 
 O arquivo diz o que contém, e aqui tudo é conferido: qualquer diferença do formato esperado
 é falha, nunca um mapa de vento errado. Comparado com a biblioteca oficial (ecCodes) em
-arquivos de dias e horas diferentes (DEC-029).
+arquivos de dias e horas diferentes (DEC-029, DEC-039).
 """
 from __future__ import annotations
 
 import struct
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
 # Pontos por grau e o passo escrito no arquivo, em milionésimos de grau.
-GRIDS = {1: 1_000_000, 4: 250_000}
+GRIDS = {1: 1_000_000, 2: 500_000, 4: 250_000}
 # (categoria 2, vento): componente para leste e para norte.
 EAST, NORTH = 2, 3
 
@@ -73,9 +74,9 @@ def _valid_time(identification: bytes, product: bytes) -> tuple[datetime, dateti
     return run, run + timedelta(hours=struct.unpack_from(">I", product, 18)[0])
 
 
-def _read_message(message: bytes, component: int) -> tuple[np.ndarray, datetime, datetime]:
-    sections = _sections(message)
-    grid, product, packing = sections[3], sections[4], sections[5]
+def _unpack(sections: dict[int, bytes]) -> np.ndarray:
+    """[latitude, longitude], de 90 N a 90 S e de 0 a 360 L."""
+    grid, packing = sections[3], sections[5]
 
     # Grade regular de 90 N a 90 S e de 0 a 360 L, linha por linha.
     longitudes, latitudes = struct.unpack_from(">II", grid, 30)
@@ -87,12 +88,6 @@ def _read_message(message: bytes, component: int) -> tuple[np.ndarray, datetime,
     _check(corners == [90_000_000, 0, -90_000_000, 360_000_000 - step, step, step], "grade inesperada")
     _check(grid[71] == 0, "ordem dos pontos inesperada")
     # O bit 4 diria que o vento segue a grade; nesta grade daria no mesmo.
-
-    _check(len(product) >= 34 and struct.unpack_from(">H", product, 7)[0] == 0, "produto inesperado")
-    _check((product[9], product[10]) == (2, component), "variável inesperada")
-    _check(product[22] == 103 and _signed(product[23:24]) == 0, "altura inesperada")
-    _check(struct.unpack_from(">I", product, 24)[0] == 10, "altura inesperada")
-    run, valid = _valid_time(sections[1], product)
 
     # Empacotamento complexo com diferenças espaciais (modelo 5.3), sem pontos ausentes.
     _check(len(packing) >= 49 and struct.unpack_from(">IH", packing, 5) == (points, 3), "empacotamento inesperado")
@@ -127,7 +122,58 @@ def _read_message(message: bytes, component: int) -> tuple[np.ndarray, datetime,
     with np.errstate(all="ignore"):
         values = (reference + np.cumsum(differences) * 2.0**binary) / 10.0**decimal
     _check(bool(np.isfinite(values).all()), "valor inválido")
-    return values.reshape(latitudes, longitudes), run, valid
+    return values.reshape(latitudes, longitudes)
+
+
+def _read_message(message: bytes, component: int) -> tuple[np.ndarray, datetime, datetime]:
+    sections = _sections(message)
+    product = sections[4]
+    _check(len(product) >= 34 and struct.unpack_from(">H", product, 7)[0] == 0, "produto inesperado")
+    _check((product[9], product[10]) == (2, component), "variável inesperada")
+    _check(product[22] == 103 and _signed(product[23:24]) == 0, "altura inesperada")
+    _check(struct.unpack_from(">I", product, 24)[0] == 10, "altura inesperada")
+    run, valid = _valid_time(sections[1], product)
+    return _unpack(sections), run, valid
+
+
+@dataclass(frozen=True)
+class Field:
+    """O que o arquivo tem de dizer sobre o campo. ``height`` em metros, ou nada na superfície."""
+
+    category: int
+    number: int
+    height: int | None
+    accumulated: bool = False
+
+
+TEMPERATURE = Field(0, 0, 2)  # K
+HUMIDITY = Field(1, 1, 2)  # %
+WIND_EAST, WIND_NORTH = Field(2, EAST, 10), Field(2, NORTH, 10)  # m/s
+RAIN = Field(1, 8, None, accumulated=True)  # mm no intervalo
+
+
+def read_field(message: bytes, field: Field) -> tuple[np.ndarray, datetime, datetime, datetime]:
+    """Valores, rodada do modelo e o intervalo a que se referem (início e fim iguais num instante)."""
+    try:
+        _check(message[:4] == b"GRIB" and message[6:8] == b"\x00\x02", "início inesperado")
+        _check(struct.unpack_from(">Q", message, 8)[0] == len(message), "arquivo cortado")
+        sections = _sections(message)
+        product = sections[4]
+        _check(struct.unpack_from(">H", product, 7)[0] == (8 if field.accumulated else 0), "produto inesperado")
+        _check((product[9], product[10]) == (field.category, field.number), "variável inesperada")
+        if field.height is None:
+            _check(product[22] == 1, "altura inesperada")
+        else:
+            _check(product[22] == 103 and product[23] == 0, "altura inesperada")
+            _check(struct.unpack_from(">I", product, 24)[0] == field.height, "altura inesperada")
+        run, start = _valid_time(sections[1], product)
+        end = start
+        if field.accumulated:
+            end = datetime(*struct.unpack_from(">HBBBBB", product, 34), tzinfo=timezone.utc)
+            _check(product[41] == 1 and product[46] == 1, "acumulado inesperado")
+        return _unpack(sections), run, start, end
+    except (struct.error, IndexError, ValueError, OverflowError) as exc:
+        raise exc if isinstance(exc, GribError) else GribError("GRIB2: formato inesperado") from exc
 
 
 def read_wind(data: bytes) -> tuple[np.ndarray, np.ndarray, datetime, datetime]:
