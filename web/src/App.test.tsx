@@ -1160,7 +1160,7 @@ test('the dots can be turned off, alone: the total stays, the open details close
   await show('forecast')
   const note = 'Com a previsão ligada, os pontos das detecções somem de longe'
   expect(text('.panel')).toContain(note)
-  expect(text('.forecast-basis')).toContain('Estimativa baseada em 74 milhões de dados em 2 anos de detecções.')
+  expect(text('.forecast-basis')).toContain('Estimativa realizada por um modelo treinado com 74 milhões de dados de 2 anos de detecções.')
 
   await show('day')
   await click('.panel .switch')

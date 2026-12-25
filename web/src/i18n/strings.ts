@@ -80,7 +80,7 @@ const en = {
   forecastTitle: 'Forecast (experimental)',
   forecastChance: (day: string) => `Chance of the satellites recording detections on ${day} (UTC).`,
   // Detecções de 2024-12-21 a 2026-12-20: 74.060.734 (DEC-044).
-  forecastBasis: ['Estimate based on', '74 million', 'data points over 2 years of detections.'],
+  forecastBasis: ['Estimate made by a model trained on', '74 million', 'data points from 2 years of detections.'],
   forecastInputs:
     'It also considers the temperature, humidity, wind, rain and clouds forecast over those 2 years and for this day.',
   forecastWeather: (when: string) => `Weather: NOAA, forecast from ${when}.`,
@@ -296,7 +296,7 @@ const pt: Strings = {
 
   forecastTitle: 'Previsão (experimental)',
   forecastChance: (day) => `Chance de os satélites registrarem detecções em ${day} (UTC).`,
-  forecastBasis: ['Estimativa baseada em', '74 milhões', 'de dados em 2 anos de detecções.'],
+  forecastBasis: ['Estimativa realizada por um modelo treinado com', '74 milhões', 'de dados de 2 anos de detecções.'],
   forecastInputs:
     'Também considera a temperatura, a umidade, o vento, a chuva e as nuvens previstos nesses 2 anos e para este dia.',
   forecastWeather: (when) => `Clima: NOAA, previsão de ${when}.`,
