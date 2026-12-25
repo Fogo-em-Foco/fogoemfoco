@@ -97,14 +97,9 @@ a {
   inset: 0;
 }
 
-/* O logo do Mapbox fica parado ao lado da fileira de ícones; os painéis param acima dele. */
-.stage .mapboxgl-ctrl-bottom-left {
-  left: 68px;
-}
-
 /* Numa janela estreita os créditos quebram a linha em vez de entrar embaixo do painel. */
 .stage .mapboxgl-ctrl-bottom-right {
-  max-width: calc(100% - var(--covered) - 110px);
+  max-width: calc(100% - var(--covered) - 16px);
 }
 
 /* Sobre o espaço escuro, o fundo meio transparente do Mapbox deixaria os créditos ilegíveis. */
@@ -244,8 +239,7 @@ a {
   flex-direction: column;
   gap: 8px;
   width: 320px;
-  /* Embaixo sobra o lugar do logo do Mapbox. */
-  max-height: calc(100% - 60px);
+  max-height: calc(100% - 24px);
   pointer-events: none;
 }
 
@@ -277,6 +271,40 @@ a {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
+}
+
+.panel-entering {
+  animation: panel-in 200ms ease-out;
+}
+
+/* Fica invisível no fim: o React tira o painel da página logo depois. */
+.panel-leaving {
+  animation: panel-out 160ms ease-in forwards;
+}
+
+.panel-body-entering {
+  animation: body-in 200ms ease-out;
+}
+
+/* --shift: de onde o painel vem. Do lado no computador, de baixo no celular. */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: var(--shift, translateX(-12px));
+  }
+}
+
+@keyframes panel-out {
+  to {
+    opacity: 0;
+    transform: var(--shift, translateX(-12px));
+  }
+}
+
+@keyframes body-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .panel > .brand {
@@ -861,11 +889,11 @@ a {
 .detail {
   position: absolute;
   z-index: 1;
-  top: 16px;
-  right: 16px;
+  /* Em cima fica o logo do Mapbox e embaixo os créditos, que não podem ser cobertos. */
+  top: 46px;
+  right: 12px;
   width: min(340px, calc(100% - 32px));
-  /* Embaixo ficam o logo e os créditos do Mapbox, que não podem ser cobertos. */
-  max-height: calc(100% - 64px);
+  max-height: calc(100% - 92px);
   overflow-y: auto;
   padding: 14px 16px;
   background: var(--surface);
@@ -982,13 +1010,27 @@ a {
     max-height: calc(100% - var(--bar) - 52px);
   }
 
+  .panel {
+    --shift: translateY(16px);
+  }
+
   .column-open {
     top: auto;
     bottom: calc(var(--bar) + 40px);
   }
 
-  .stage .mapboxgl-ctrl-bottom-left {
-    left: 0;
+  /* O logo desce para o canto livre, à esquerda dos créditos. */
+  .stage .mapboxgl-ctrl-top-right {
+    inset: auto auto 0 0;
+  }
+
+  .stage .mapboxgl-ctrl-top-right .mapboxgl-ctrl {
+    margin: 0 0 10px 10px;
+  }
+
+  /* Com o celular deitado os créditos ficam abertos: não podem chegar ao logo. */
+  .stage .mapboxgl-ctrl-bottom-right {
+    max-width: calc(100% - 110px);
   }
 
   /* No painel das fontes, em linha e com o nome escrito. */
@@ -1076,6 +1118,11 @@ a {
 
 /* Movimento reduzido: o globo desliza mais rápido, mas ainda sem salto. */
 @media (prefers-reduced-motion: reduce) {
+  /* O painel ainda esmaece, sem se deslocar (DEC-025). */
+  .panel {
+    --shift: none;
+  }
+
   :root {
     --panel-ms: 220ms;
   }

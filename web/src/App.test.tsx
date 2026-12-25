@@ -98,9 +98,6 @@ vi.mock('mapbox-gl', () => {
     getZoom() {
       return this.zoom
     }
-    isZooming() {
-      return this.zooming
-    }
     isMoving() {
       return this.zooming
     }
@@ -193,6 +190,15 @@ async function click(selector: string) {
   await settle()
 }
 
+/** O painel aberto; o que está saindo da tela não conta. */
+const openPanel = () => document.querySelector('.panel:not([inert])')
+
+/** O globo desliza depois que o painel entra ou sai. */
+async function globeSlides() {
+  await act(async () => vi.advanceTimersByTimeAsync(250))
+  await settle()
+}
+
 /** Abre o painel de um ícone; se já está aberto, não faz nada. */
 async function show(id: string) {
   if (!document.querySelector(`.menu [data-panel="${id}"][aria-expanded="true"]`)) await click(`.menu [data-panel="${id}"]`)
@@ -268,9 +274,11 @@ test('one map for the whole visit: languages, back, side panel and new data', as
   })
   expect(maps[0].padding.left).toBeGreaterThan(0)
   await click('.menu [data-panel="day"]')
-  expect(document.querySelector('.panel')).toBeNull()
+  expect(openPanel()).toBeNull()
+  await globeSlides()
   expect(maps[0].padding.left).toBe(MENU_ONLY)
   await show('wind')
+  await globeSlides()
   expect(maps[0].padding.left).toBeGreaterThan(MENU_ONLY)
   expect(requests.filter((url) => url.includes('/api/focos'))).toHaveLength(dataRequests)
 
@@ -388,6 +396,9 @@ test('the globe ends up centered when a zoom or a flight interrupts the panel mo
   }
   maps[0].interrupt = true
   await click('.menu [data-panel="day"]')
+  // O painel sai primeiro; o globo ainda não se mexeu.
+  expect(maps[0].easeTo).not.toHaveBeenCalled()
+  await globeSlides()
   expect(maps[0].padding.left).toBe(168)
   maps[0].interrupt = false
   // Ainda em movimento: nada recomeça.
@@ -401,6 +412,7 @@ test('the globe ends up centered when a zoom or a flight interrupts the panel mo
   // Aberta no meio de um voo: só desloca quando ele termina, uma vez.
   maps[0].zooming = true
   await show('day')
+  await globeSlides()
   expect(maps[0].padding.left).toBe(MENU_ONLY)
   maps[0].zooming = false
   await stop()
@@ -423,6 +435,7 @@ test('with reduced motion the globe and the panel still move, only faster', asyn
     Object.defineProperty(document.querySelector('.globe'), 'clientWidth', { value: 1440 })
     await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
     await click('.menu [data-panel="day"]')
+    await globeSlides()
     const [flight, slide] = [maps[0].flyTo.mock.calls[0][0], maps[0].easeTo.mock.calls[0][0]]
     // O cartão fica à direita: o ponto para à esquerda do centro.
     expect(flight.offset[0]).toBeLessThan(0)
@@ -1177,7 +1190,7 @@ test('one panel at a time: the icon opens it, closes it and shows which layers a
 
   // Fechar o painel não desliga a camada, e a bolinha fica.
   await click('.menu [data-panel="satellites"]')
-  expect(document.querySelector('.panel')).toBeNull()
+  expect(openPanel()).toBeNull()
   expect(document.querySelector('.card')).toBeNull()
   expect(maps[0].tracks).not.toBeNull()
   expect([...document.querySelectorAll<HTMLElement>('.menu-active')].map((icon) => icon.dataset.panel)).toEqual(['satellites'])
@@ -1214,7 +1227,7 @@ test('Esc closes the panel and gives the focus back to its icon', async () => {
   await show('satellites')
   document.querySelector<HTMLElement>('.panel .switch')!.focus()
   await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
-  expect(document.querySelector('.panel')).toBeNull()
+  expect(openPanel()).toBeNull()
   expect(document.activeElement).toBe(document.querySelector('.menu [data-panel="satellites"]'))
 })
 
@@ -1234,6 +1247,21 @@ test('the theme starts dark, changes with one click and is remembered, without a
   applySavedTheme()
   expect(document.documentElement.dataset.theme).toBe('light')
   localStorage.clear()
+})
+
+test('a closing panel leaves the page after its transition, and reopening it in time keeps it', async () => {
+  await open('/pt/')
+  const press = (id: string) => act(async () => document.querySelector<HTMLElement>(`.menu [data-panel="${id}"]`)!.click())
+  await press('day')
+  // Ainda na página para sair com transição, mas fora do teclado e do leitor de tela.
+  expect(document.querySelector('.panel')?.hasAttribute('inert')).toBe(true)
+  await act(async () => vi.advanceTimersByTimeAsync(100))
+  await press('wind')
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  expect(openPanel()?.querySelector('h2')?.textContent).toBe('Vento')
+  await press('wind')
+  await act(async () => vi.advanceTimersByTimeAsync(200))
+  expect(document.querySelector('.panel')).toBeNull()
 })
 
 test('with storage blocked, the theme button still matches the page when it mounts again', async () => {
@@ -1277,18 +1305,19 @@ test('one Esc closes the detail and leaves the panel open', async () => {
   await act(async () => window.dispatchEvent(escape))
   expect(escape.defaultPrevented).toBe(true)
   expect(document.querySelector('.detail')).toBeNull()
-  expect(document.querySelector('.panel')).not.toBeNull()
+  expect(openPanel()).not.toBeNull()
   // No navegador o detalhe já saiu da página quando o painel recebe o mesmo Esc: a marca é o que vale.
   const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
   handled.preventDefault()
   await act(async () => window.dispatchEvent(handled))
-  expect(document.querySelector('.panel')).not.toBeNull()
+  expect(openPanel()).not.toBeNull()
 })
 
 test('closing the panel during the key pause still loads the chosen day', async () => {
   await open('/pt/')
   await arrow(26)
   await click('.menu [data-panel="day"]')
+  await act(async () => vi.advanceTimersByTimeAsync(100))
   expect(window.location.pathname).toBe('/pt/20122026')
 })
 
@@ -1300,7 +1329,7 @@ test('on a phone nothing opens by itself, and language and links sit in the data
   }))
   features = [spot]
   await open('/pt/')
-  expect(document.querySelector('.panel')).toBeNull()
+  expect(openPanel()).toBeNull()
   expect(text('.card')).toContain('1 detecções hoje')
   expect(document.querySelector('.menu a')).toBeNull()
   await show('sources')
@@ -1310,6 +1339,6 @@ test('on a phone nothing opens by itself, and language and links sit in the data
   expect(text('.panel h2')).toBe('Data sources')
   // Escolher uma detecção fecha o painel, que cobriria o detalhe.
   await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
-  expect(document.querySelector('.panel')).toBeNull()
+  expect(openPanel()).toBeNull()
   expect(document.querySelector('.detail')).not.toBeNull()
 })

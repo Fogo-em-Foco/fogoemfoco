@@ -162,6 +162,8 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
     accessToken: options.token,
     style: 'mapbox://styles/mapbox/dark-v11',
     projection: 'globe',
+    // No celular o CSS o leva para baixo: em cima fica o total do dia.
+    logoPosition: 'top-right',
     language: options.language,
     locale: {
       'Map.Title': STRINGS[options.language].mapLabel,
@@ -328,8 +330,8 @@ export function flyToDefaultView(map: MapboxMap) {
 /** Desloca o centro do globo com o menu. O mapa não muda de tamanho: nada é redesenhado do zero. */
 export function setCoveredLeft(map: MapboxMap, left: number) {
   coveredLeft.set(map, left)
-  // Durante um voo, espera: keepCoveredLeft desloca o globo quando ele terminar.
-  if (!map.isZooming()) slideToCoveredLeft(map)
+  // Durante um voo ou um arraste, espera: keepCoveredLeft desloca o globo quando ele parar.
+  if (!map.isMoving()) slideToCoveredLeft(map)
 }
 
 export function updateHotspots(map: MapboxMap, hotspots: Hotspot[]) {

@@ -16,6 +16,7 @@ import { DataNotice, DataStatus } from './ui/DataStatus'
 import { Menu } from './ui/Menu'
 import { Panel } from './ui/Panel'
 import type { PanelId } from './ui/panels'
+import { useLeaving, useSettled } from './ui/transitions'
 import { COMPACT_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from './ui/useMediaQuery'
 
 // O que a fileira de ícones cobre à esquerda no computador, sozinha e com um painel aberto.
@@ -28,6 +29,8 @@ function App() {
   // Focos do dia abre no computador e nada abre no celular, até a pessoa escolher.
   const [choice, setChoice] = useState<PanelId | null | undefined>(undefined)
   const panel = choice === undefined ? (compact ? null : 'day') : choice
+
+  const shownPanel = useLeaving(panel)
 
   const [selected, setSelected] = useState<Hotspot | null>(null)
   // Estável de propósito: se mudasse, o mapa seria recriado (e contaria de novo na cota).
@@ -64,6 +67,8 @@ function App() {
   }
 
   const covered = compact ? 0 : panel ? PANEL_PX : MENU_PX
+  // Primeiro o painel, depois o globo.
+  const globeCovered = useSettled(covered)
   const containerRef = useRef<HTMLDivElement>(null)
   // Só os pontos importam para o mapa: uma falha de atualização não os redesenha.
   const { status: globe, showDefaultView } = useGlobe(
@@ -72,7 +77,7 @@ function App() {
     tracks.state.view,
     wind.state.view?.data ?? null,
     language,
-    covered,
+    globeCovered,
     select,
   )
 
@@ -100,18 +105,21 @@ function App() {
         compact={compact}
         onPanel={setChoice}
       />
-      <div className={panel ? 'column column-open' : 'column'}>
+      <div className={shownPanel ? 'column column-open' : 'column'}>
         {/* No celular, com tudo fechado, o total do dia continua à vista. */}
-        {!panel && compact && (
+        {!shownPanel && compact && (
           <aside className="card">
             <Brand />
             <DataStatus selection={selection} today={today} data={data} />
           </aside>
         )}
         <DataNotice selection={selection} today={today} data={data} onRetry={retry} />
-        {panel && (
+        {shownPanel && (
           <Panel
-            panel={panel}
+            panel={shownPanel}
+            // O primeiro painel já nasce na tela; só o que a pessoa abre entra com transição.
+            enters={choice !== undefined}
+            leaving={!panel}
             selection={selection}
             today={today}
             data={data}
