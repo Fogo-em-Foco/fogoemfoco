@@ -6,8 +6,10 @@ from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
+from .config import DB_READ_TIMEOUT_SECONDS
 from .db import PostgresStore
 from .forecast import DayCells, History, Stored, pack_cells, unpack_cells, unpack_day, unpack_weather
+from .forecast_layer import SavedForecast
 
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "db" / "schema_forecast.sql"
 
@@ -95,6 +97,14 @@ class PostgresForecastStore(PostgresStore):
     async def save_forecast(self, day: date, version: str, run: datetime, probability: bytes) -> bool:
         params = {"day": day, "version": version, "run": run, "probability": probability}
         return (await self._limited(self.conn.execute(SAVE_FORECAST_SQL, params))).rowcount == 1
+
+    async def saved_forecast(self, day: date) -> SavedForecast | None:
+        async def query() -> dict | None:
+            sql = "SELECT model_version, weather_run, probability FROM forecasts WHERE day = %s"
+            return await (await self.conn.execute(sql, (day,), binary=True)).fetchone()
+
+        row = await self._limited(query(), DB_READ_TIMEOUT_SECONDS)
+        return SavedForecast(**row) if row else None
 
     async def purge_weather(self, rain_before: date, air_before: date) -> None:
         await self._limited(self.conn.execute(PURGE_SQL, {"rain": rain_before, "air": air_before}))

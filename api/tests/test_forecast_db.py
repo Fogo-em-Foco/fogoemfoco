@@ -39,6 +39,17 @@ def with_store(scenario):
     return asyncio.run(run())
 
 
+def test_the_site_reads_the_stored_forecast_or_nothing() -> None:
+    async def scenario(store: PostgresForecastStore):
+        await store.save_forecast(DAY, "v1", AT, pack_probability(np.array([0.1, 0.5, 1.0])))
+        return await store.saved_forecast(DAY), await store.saved_forecast(DAY - timedelta(days=1))
+
+    saved, missing = with_store(scenario)
+    assert (saved.model_version, saved.weather_run) == ("v1", AT)
+    assert unpack_probability(saved.probability).tolist() == [0.1, 0.5, 1.0]
+    assert missing is None
+
+
 def test_the_two_halves_of_a_day_arrive_in_any_order_and_come_back_equal() -> None:
     async def scenario(store: PostgresForecastStore):
         await store.save_weather(DAY, pack_weather(RAIN), pack_weather(AIR), "v1")
