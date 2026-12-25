@@ -83,7 +83,7 @@ Two things changed because of this, **after** seeing results: every month now us
 - **Clouds do not say whether there is fire.** They hide it from the satellite. The model predicts detections, so this is a fair clue, but a low probability under clouds does not mean that there is no fire.
 - **Many ideas, same four months.** The more ideas are tried, the more likely it is that one looks good by luck. That is why the search stopped here and why the final test uses days nobody analyzed.
 - **The rule was completed along the way.** The history group had been seen in two months before the rule was written, and clouds were separated from the other GFS fields after a first result.
-- **Daily use needs more history** than the 35 days kept in the site's database: a small running count for each hexagon. It is not built.
+- **Daily use needs more history** than the 35 days kept in the site's database: a small running count for each hexagon. The daily job keeps what it needs in its own table (`hex_days`).
 - The limits of the [weather step](WEATHER.md) and of the [first study](REPORT.md) also apply.
 
 ## What others found

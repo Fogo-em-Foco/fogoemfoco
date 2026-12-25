@@ -405,6 +405,7 @@ def test_the_route_is_protected_and_reports(monkeypatch: pytest.MonkeyPatch, ask
     right = {"Authorization": "Bearer s3gredo"}
     answer = client.get("/api/cron/forecast", headers=right)
     assert answer.status_code == 200 and answer.json()["status"] == "saved" and answer.json()["day"] == "2026-12-31"
+    assert 20 < answer.json()["memory_mb"] < 4000
     store.forecasts.clear()
     del store.rain[LAST - timedelta(days=30)]
     monkeypatch.setattr(forecast, "MAX_RECOVERED_DAYS", 0)
@@ -414,6 +415,14 @@ def test_the_route_is_protected_and_reports(monkeypatch: pytest.MonkeyPatch, ask
 
     monkeypatch.setattr(forecast, "fetch_weather", fails)
     assert client.get("/api/cron/forecast", headers=right).status_code == 502
+
+
+def test_the_forecast_runs_after_the_daily_collection() -> None:
+    import json
+    from pathlib import Path
+
+    crons = json.loads((Path(__file__).resolve().parents[2] / "vercel.json").read_text())["crons"]
+    assert crons == [{"path": "/api/cron/daily", "schedule": "0 6 * * *"}, {"path": "/api/cron/forecast", "schedule": "0 7 * * *"}]
 
 
 def test_the_site_starts_without_loading_the_forecast() -> None:
