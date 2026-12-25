@@ -12,7 +12,7 @@ const { maps } = vi.hoisted(() => ({ maps: [] as FakeMap[] }))
 
 type Handler = (event: unknown) => void
 type FakeMap = {
-  layers: { id: string; type: string; minzoom?: number; paint: Record<string, unknown> }[]
+  layers: { id: string; type: string; minzoom?: number; layout?: { visibility?: string }; paint: Record<string, unknown> }[]
   emit: (type: string, event?: unknown) => void
   removed: boolean
   padding: { left: number }
@@ -23,6 +23,7 @@ type FakeMap = {
   setData: ReturnType<typeof vi.fn>
   flyTo: ReturnType<typeof vi.fn>
   markers: FakeMarkerShape[]
+  hiddenLayers: Set<string>
   forecast: { data: ForecastData; setData: ReturnType<typeof vi.fn> } | null
   tracks: { data: TrackData; attribution: string; setData: ReturnType<typeof vi.fn> } | null
 }
@@ -115,8 +116,14 @@ vi.mock('mapbox-gl', () => {
       if (id === 'tracks') this.tracks = { ...source, setData: vi.fn() }
     }
     addLayer(layer: FakeMap['layers'][number], before?: string) {
+      if (layer.layout?.visibility === 'none') this.hiddenLayers.add(layer.id)
       const index = this.layers.findIndex(({ id }) => id === before)
       this.layers.splice(index < 0 ? this.layers.length : index, 0, layer)
+    }
+    hiddenLayers = new Set<string>()
+    setLayoutProperty(id: string, _name: string, value: string) {
+      if (value === 'none') this.hiddenLayers.add(id)
+      else this.hiddenLayers.delete(id)
     }
     setPaintProperty(id: string, name: string, value: unknown) {
       this.layers.find((layer) => layer.id === id)!.paint[name] = value
@@ -354,6 +361,7 @@ test('the Earth images cover the map colors but not roads, borders, names or det
     'road-simple',
     'admin-0-boundary',
     'country-label',
+    'credits',
     'hotspots-glow',
     'hotspots-core',
   ])
@@ -1143,6 +1151,40 @@ test('with the forecast on, the detections hide from afar and cannot be chosen t
   expect(paint()).toBe(0.88)
 })
 
+test('the dots can be turned off, alone: the total stays, the open details close, the forecast stops mentioning them', async () => {
+  features = [spot]
+  await openWithGlobe('/pt/')
+  expect(maps[0].hiddenLayers.size).toBe(0)
+  await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  expect(document.querySelector('.detail')).not.toBeNull()
+  await show('forecast')
+  const note = 'Com a previsão ligada, os pontos das detecções somem de longe'
+  expect(text('.panel')).toContain(note)
+  expect(text('.forecast-basis')).toContain('Estimativa baseada em 74 milhões de dados em 2 anos de detecções.')
+
+  await show('day')
+  await click('.panel .switch')
+  expect([...maps[0].hiddenLayers]).toEqual(['hotspots-glow', 'hotspots-core'])
+  expect(document.querySelector('.detail')).toBeNull()
+  expect(text('.status-total')).toContain('1')
+  expect(document.querySelectorAll('.menu-active')).toHaveLength(0)
+  await show('forecast')
+  expect(text('.panel')).not.toContain(note)
+
+  await show('day')
+  await click('.panel .switch')
+  expect(maps[0].hiddenLayers.size).toBe(0)
+})
+
+test('dots turned off before the globe is ready never appear', async () => {
+  await open('/pt/')
+  await click('.panel .switch')
+  await act(async () => maps[0].emit('style.load'))
+  expect([...maps[0].hiddenLayers]).toEqual(['hotspots-glow', 'hotspots-core'])
+  await act(async () => maps[0].emit('load'))
+  expect(maps[0].hiddenLayers.size).toBe(2)
+})
+
 test('a day without a forecast keeps the detections in sight', async () => {
   vi.setSystemTime(new Date('2026-12-26T09:00:00Z'))
   await openWithGlobe('/pt/')
@@ -1321,9 +1363,9 @@ test('one panel at a time: the icon opens it, closes it and shows which layers a
     'Detecções do dia',
     'Satélites',
     'Vento',
+    'Previsão',
     'Curiosidades',
     'Países',
-    'Previsão',
     'Fontes dos dados',
   ])
   expect(text('.panel')).toContain('Uma detecção de calor não é um incêndio confirmado.')
@@ -1336,7 +1378,7 @@ test('one panel at a time: the icon opens it, closes it and shows which layers a
   expect(openPanel()).toBeNull()
   expect(document.querySelector('.card')).toBeNull()
   expect(maps[0].tracks).not.toBeNull()
-  expect([...document.querySelectorAll<HTMLElement>('.menu-active')].map((icon) => icon.dataset.panel)).toEqual(['satellites'])
+  expect([...document.querySelectorAll<HTMLElement>('.menu-active')].map((icon) => icon.dataset.panel)).toEqual(['day', 'satellites'])
 })
 
 test('failed or old data says so with any panel open, or none', async () => {
@@ -1374,21 +1416,21 @@ test('Esc closes the panel and gives the focus back to its icon', async () => {
   expect(document.activeElement).toBe(document.querySelector('.menu [data-panel="satellites"]'))
 })
 
-test('the theme starts dark, changes with one click and is remembered, without a new map', async () => {
+test('the theme starts light, changes with one click and is remembered, without a new map', async () => {
   localStorage.clear()
   applySavedTheme()
   await open('/pt/')
-  expect(document.documentElement.dataset.theme).toBe('dark')
-  expect(label('.theme-button')).toBe('Tema claro')
-  await click('.theme-button')
   expect(document.documentElement.dataset.theme).toBe('light')
   expect(label('.theme-button')).toBe('Tema escuro')
+  await click('.theme-button')
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(label('.theme-button')).toBe('Tema claro')
   expect(maps).toHaveLength(1)
 
   // Na próxima visita, a escolha volta.
   document.documentElement.dataset.theme = ''
   applySavedTheme()
-  expect(document.documentElement.dataset.theme).toBe('light')
+  expect(document.documentElement.dataset.theme).toBe('dark')
   localStorage.clear()
 })
 
@@ -1425,8 +1467,8 @@ test('with storage blocked, the theme button still matches the page when it moun
   await click('.theme-button')
   await show('day')
   await show('sources')
-  expect(document.documentElement.dataset.theme).toBe('light')
-  expect(label('.theme-button')).toBe('Tema escuro')
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(label('.theme-button')).toBe('Tema claro')
 })
 
 test('the site name stays in place at the top while the panels change', async () => {

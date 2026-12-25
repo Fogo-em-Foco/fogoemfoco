@@ -23,6 +23,7 @@ function hasWebGl2(): boolean {
 export function useGlobe(
   containerRef: RefObject<HTMLDivElement | null>,
   hotspots: Hotspot[] | null,
+  spotsOn: boolean,
   tracks: TracksView | null,
   wind: WindField | null,
   forecast: Forecast | null,
@@ -35,6 +36,7 @@ export function useGlobe(
   // O mapa lê os valores mais recentes ao terminar de carregar, mesmo que cheguem antes dele.
   const hotspotsRef = useRef<Hotspot[]>(NO_HOTSPOTS)
   const languageRef = useRef(language)
+  const spotsOnRef = useRef(spotsOn)
   const coveredLeftRef = useRef(coveredLeft)
   const moduleRef = useRef<typeof import('./globe') | null>(null)
 
@@ -71,6 +73,7 @@ export function useGlobe(
           token,
           language: languageRef.current,
           getHotspots: () => hotspotsRef.current,
+          getSpotsOn: () => spotsOnRef.current,
           coveredLeft: coveredLeftRef.current,
           onSelect,
           onReady: () => {
@@ -115,6 +118,11 @@ export function useGlobe(
     coveredLeftRef.current = coveredLeft
     if (mapRef.current) moduleRef.current?.setCoveredLeft(mapRef.current, coveredLeft)
   }, [coveredLeft])
+
+  useEffect(() => {
+    spotsOnRef.current = spotsOn
+    if (status === 'ready' && mapRef.current) moduleRef.current?.showSpots(mapRef.current, spotsOn)
+  }, [spotsOn, status])
 
   // Só com o globo pronto: a camada entra atrás dos pontos, que precisam existir.
   useEffect(() => {

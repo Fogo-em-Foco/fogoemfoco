@@ -48,6 +48,13 @@ function App() {
   const day = selection.kind === 'day' ? selection.day : null
   const { data, retry } = useHotspots(day, day === today)
 
+  // Os pontos das detecções, ligados ao abrir. Sem eles, o detalhe aberto não teria a que se referir.
+  const [spotsOn, setSpotsOn] = useState(true)
+  const toggleSpots = () => {
+    setSpotsOn(!spotsOn)
+    setSelected(null)
+  }
+
   // Desligadas ao abrir; trocar de dia ou idioma mantém a escolha.
   const [tracksOn, setTracksOn] = useState(false)
   const tracks = useTracks(day, day === today, tracksOn)
@@ -77,6 +84,7 @@ function App() {
   const { status: globe, showDefaultView } = useGlobe(
     containerRef,
     day && data.status === 'ready' ? data.hotspots : null,
+    spotsOn,
     tracks.state.view,
     wind.state.view?.data ?? null,
     forecast.state.view?.data ?? null,
@@ -105,7 +113,7 @@ function App() {
       <h1 className="visually-hidden">{SITE_NAME}</h1>
       <Menu
         panel={panel}
-        active={{ satellites: tracksOn, wind: windOn, forecast: forecastOn }}
+        active={{ day: spotsOn, satellites: tracksOn, wind: windOn, forecast: forecastOn }}
         compact={compact}
         onPanel={setChoice}
       />
@@ -127,6 +135,8 @@ function App() {
             selection={selection}
             today={today}
             data={data}
+            spotsOn={spotsOn}
+            onSpots={toggleSpots}
             tracks={{
               // Data inválida não tem dia: vale a nota de hoje.
               isToday: !day || day === today,
@@ -148,6 +158,7 @@ function App() {
               onToggle: () => setForecastOn(!forecastOn),
               state: forecast.state,
               onRetry: forecast.retry,
+              spotsOn,
             }}
             compact={compact}
             onClose={closePanel}

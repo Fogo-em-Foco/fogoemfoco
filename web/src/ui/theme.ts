@@ -3,13 +3,13 @@ import { useState } from 'react'
 export type Theme = 'dark' | 'light'
 const KEY = 'theme'
 
-/** Escuro, até a pessoa escolher o claro. A escolha fica só neste navegador. */
+/** Claro, até a pessoa escolher o escuro. A escolha fica só neste navegador. */
 function savedTheme(): Theme {
   try {
-    return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark'
+    return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light'
   } catch {
     // Armazenamento bloqueado: vale o padrão.
-    return 'dark'
+    return 'light'
   }
 }
 
@@ -24,7 +24,7 @@ export function applySavedTheme() {
 
 export function useTheme(): [Theme, () => void] {
   // O tema em uso, e não o salvo: com o armazenamento bloqueado, os dois podem ser diferentes.
-  const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'))
+  const [theme, setTheme] = useState<Theme>(() => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'))
   return [
     theme,
     () => {

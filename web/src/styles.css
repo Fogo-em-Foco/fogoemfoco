@@ -828,6 +828,10 @@ a {
   border-radius: 3px;
 }
 
+.forecast-spots {
+  margin-top: 10px;
+}
+
 .forecast-basis {
   margin: 12px 0;
   padding-top: 12px;

@@ -13,10 +13,12 @@ export type ForecastProps = {
   onToggle: () => void
   state: ForecastState
   onRetry: () => void
+  /** Com os pontos desligados, não há o que explicar sobre eles. */
+  spotsOn: boolean
 }
 
 /** A previsão experimental. Nunca apresentada como detecção, incêndio ou risco. */
-export function Forecast({ day, isToday, on, onToggle, state, onRetry }: ForecastProps) {
+export function Forecast({ day, isToday, on, onToggle, state, onRetry, spotsOn }: ForecastProps) {
   const { t, format } = useLanguage()
   const stillToCome = new Date(useMinute()).getUTCHours() < FORECAST_OUT_BY_HOUR
   return (
@@ -33,9 +35,10 @@ export function Forecast({ day, isToday, on, onToggle, state, onRetry }: Forecas
           </li>
         ))}
       </ul>
+      {spotsOn && <p className="small forecast-spots">{t.forecastSpots}</p>}
       <div className="forecast-basis">
         <p>
-          <strong>{t.forecastLearned[0]}</strong> {t.forecastLearned[1]}
+          {t.forecastBasis[0]} <strong>{t.forecastBasis[1]}</strong> {t.forecastBasis[2]}
         </p>
         <p className="small">{t.forecastInputs}</p>
         <p className="small" role="status">

@@ -13,6 +13,7 @@ import { Forecast, type ForecastProps } from './Forecast'
 import { PanelHeader } from './PanelHeader'
 import type { PanelId } from './panels'
 import { Sources } from './Sources'
+import { Switch } from './Switch'
 import { Timeline } from './Timeline'
 import { Tracks, type TracksProps } from './Tracks'
 import { REDUCED_MOTION_QUERY } from './useMediaQuery'
@@ -25,6 +26,8 @@ type PanelProps = {
   selection: Selection
   today: string
   data: DataState
+  spotsOn: boolean
+  onSpots: () => void
   tracks: TracksProps
   wind: WindProps
   forecast: ForecastProps
@@ -33,7 +36,7 @@ type PanelProps = {
 }
 
 /** O painel do ícone escolhido. Os outros não existem na página: nada roda escondido. */
-export function Panel({ panel, enters, leaving, selection, today, data, tracks, wind, forecast, compact, onClose }: PanelProps) {
+export function Panel({ panel, enters, leaving, selection, today, data, spotsOn, onSpots, tracks, wind, forecast, compact, onClose }: PanelProps) {
   const { t, format } = useLanguage()
   const panelRef = useRef<HTMLElement>(null)
   const lastRef = useRef({ panel, height: 0 })
@@ -95,6 +98,10 @@ export function Panel({ panel, enters, leaving, selection, today, data, tracks, 
             <DataStatus selection={selection} today={today} data={data} />
             <Clocks />
             <Timeline selection={selection} today={today} />
+            <div className="panel-header">
+              <p>{t.showSpots}</p>
+              <Switch on={spotsOn} label={t.showSpots} onToggle={onSpots} />
+            </div>
             <Legend />
             <p className="small">{t.disclaimer}</p>
           </>
