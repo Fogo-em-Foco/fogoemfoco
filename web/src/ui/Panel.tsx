@@ -9,6 +9,7 @@ import { DataFact } from './DataFact'
 import { DataStatus } from './DataStatus'
 import { Legend } from './Legend'
 import { Links } from './Links'
+import { Forecast, type ForecastProps } from './Forecast'
 import { PanelHeader } from './PanelHeader'
 import type { PanelId } from './panels'
 import { Sources } from './Sources'
@@ -26,12 +27,13 @@ type PanelProps = {
   data: DataState
   tracks: TracksProps
   wind: WindProps
+  forecast: ForecastProps
   compact: boolean
   onClose: () => void
 }
 
 /** O painel do ícone escolhido. Os outros não existem na página: nada roda escondido. */
-export function Panel({ panel, enters, leaving, selection, today, data, tracks, wind, compact, onClose }: PanelProps) {
+export function Panel({ panel, enters, leaving, selection, today, data, tracks, wind, forecast, compact, onClose }: PanelProps) {
   const { t, format } = useLanguage()
   const panelRef = useRef<HTMLElement>(null)
   const lastRef = useRef({ panel, height: 0 })
@@ -101,6 +103,7 @@ export function Panel({ panel, enters, leaving, selection, today, data, tracks, 
         {panel === 'wind' && <Wind {...wind} />}
         {panel === 'facts' && <DataFact selection={selection} data={data} />}
         {panel === 'countries' && <Countries selection={selection} data={data} />}
+        {panel === 'forecast' && <Forecast {...forecast} />}
         {panel === 'sources' && (
           <>
             <Sources />

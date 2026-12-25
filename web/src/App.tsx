@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import './styles.css'
 import type { Hotspot } from './data/types'
 import { selectionFromPath } from './data/day'
+import { useForecast } from './data/useForecast'
 import { useHotspots } from './data/useHotspots'
 import { useToday } from './data/useToday'
 import { useTracks } from './data/useTracks'
@@ -52,6 +53,8 @@ function App() {
   const tracks = useTracks(day, day === today, tracksOn)
   const [windOn, setWindOn] = useState(false)
   const wind = useWind(day, day === today, windOn)
+  const [forecastOn, setForecastOn] = useState(false)
+  const forecast = useForecast(day, day === today, forecastOn)
   // Com movimento reduzido o vento não liga: o clique explica por quê. Só um novo clique repete o aviso.
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY)
   const [motionNotice, setMotionNotice] = useState(false)
@@ -76,6 +79,7 @@ function App() {
     day && data.status === 'ready' ? data.hotspots : null,
     tracks.state.view,
     wind.state.view?.data ?? null,
+    forecast.state.view?.data ?? null,
     language,
     globeCovered,
     select,
@@ -101,7 +105,7 @@ function App() {
       <h1 className="visually-hidden">{SITE_NAME}</h1>
       <Menu
         panel={panel}
-        active={{ satellites: tracksOn, wind: windOn }}
+        active={{ satellites: tracksOn, wind: windOn, forecast: forecastOn }}
         compact={compact}
         onPanel={setChoice}
       />
@@ -136,6 +140,14 @@ function App() {
               onToggle: () => (reducedMotion ? setMotionNotice(true) : setWindOn(!windOn)),
               state: wind.state,
               onRetry: wind.retry,
+            }}
+            forecast={{
+              day: day ?? today,
+              isToday: !day || day === today,
+              on: forecastOn,
+              onToggle: () => setForecastOn(!forecastOn),
+              state: forecast.state,
+              onRetry: forecast.retry,
             }}
             compact={compact}
             onClose={closePanel}

@@ -2,6 +2,7 @@ import type { Map as MapboxMap } from 'mapbox-gl'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { fetchMapboxToken } from '../data/api'
 import type { Hotspot } from '../data/types'
+import type { Forecast } from '../data/forecast'
 import type { TracksView } from '../data/useTracks'
 import type { WindField } from '../data/wind'
 import type { Language } from '../i18n/strings'
@@ -24,6 +25,7 @@ export function useGlobe(
   hotspots: Hotspot[] | null,
   tracks: TracksView | null,
   wind: WindField | null,
+  forecast: Forecast | null,
   language: Language,
   coveredLeft: number,
   onSelect: (spot: Hotspot) => void,
@@ -122,6 +124,10 @@ export function useGlobe(
   useEffect(() => {
     if (status === 'ready' && mapRef.current) moduleRef.current?.showWind(mapRef.current, wind)
   }, [wind, status])
+
+  useEffect(() => {
+    if (status === 'ready' && mapRef.current) moduleRef.current?.showForecast(mapRef.current, forecast)
+  }, [forecast, status])
 
   const showDefaultView = useCallback(() => {
     if (mapRef.current) moduleRef.current?.flyToDefaultView(mapRef.current)

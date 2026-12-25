@@ -1,12 +1,14 @@
 import mapboxgl, { type ExpressionSpecification, type GeoJSONSource, type Map as MapboxMap } from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import type { FeatureCollection, Point } from 'geojson'
+import { SPOT_OPACITY, spotsHidden } from './forecast'
 import { FRP_COLOR_EXPRESSION, FRP_RADIUS_EXPRESSION } from '../data/frp'
 import type { Hotspot } from '../data/types'
 import { STRINGS, type Language } from '../i18n/strings'
 import { stopTracks } from './tracks'
 import { stopWind } from './wind'
 
+export { showForecast } from './forecast'
 export { showTracks } from './tracks'
 export { showWind } from './wind'
 
@@ -226,7 +228,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       paint: {
         'circle-color': FRP_COLOR_EXPRESSION as unknown as ExpressionSpecification,
         'circle-radius': pointRadius(2.2),
-        'circle-opacity': 0.2,
+        'circle-opacity': SPOT_OPACITY.glow,
         'circle-blur': 1,
       },
     })
@@ -237,10 +239,10 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       paint: {
         'circle-color': FRP_COLOR_EXPRESSION as unknown as ExpressionSpecification,
         'circle-radius': pointRadius(1),
-        'circle-opacity': 0.88,
+        'circle-opacity': SPOT_OPACITY.core,
         // Contorno escuro: o branco se somava nas áreas densas e apagava a cor da faixa de FRP.
         'circle-stroke-color': '#2a0f05',
-        'circle-stroke-opacity': 0.55,
+        'circle-stroke-opacity': SPOT_OPACITY.stroke,
         'circle-stroke-width': 0.5,
       },
     })
@@ -249,6 +251,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
   map.on('load', options.onReady)
 
   map.on('click', 'hotspots-core', (e) => {
+    if (spotsHidden(map)) return
     const feature = e.features?.[0]
     const spot = typeof feature?.id === 'number' ? getHotspots()[feature.id] : undefined
     // Numa atualização, a lista nova chega antes de o mapa redesenhar: a posição só
@@ -264,7 +267,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
     }
   })
   map.on('mouseenter', 'hotspots-core', () => {
-    map.getCanvas().style.cursor = 'pointer'
+    if (!spotsHidden(map)) map.getCanvas().style.cursor = 'pointer'
   })
   map.on('mouseleave', 'hotspots-core', () => {
     map.getCanvas().style.cursor = ''
