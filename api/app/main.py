@@ -316,6 +316,15 @@ async def open_forecast() -> AsyncIterator[tuple]:
         yield PostgresForecastStore(conn), load_model()
 
 
+def _peak_memory_mb() -> int:
+    """O máximo de memória deste processo até agora, para comparar com o limite da Vercel."""
+    import resource
+    import sys
+
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return round(peak / (1024 * 1024 if sys.platform == "darwin" else 1024))
+
+
 @app.get("/api/cron/forecast")
 async def cron_forecast(authorization: str | None = Header(default=None)) -> JSONResponse:
     """Grava a previsão do dia UTC que acabou de começar. Mesma proteção da coleta diária."""
@@ -335,7 +344,7 @@ async def cron_forecast(authorization: str | None = Header(default=None)) -> JSO
         raise HTTPException(status_code=503, detail=f"previsão não gravada: {exc.__class__.__name__}") from exc
     if report.status == "failed" or report.problems:
         logger.warning("previsão de %s: %s (%s) %s", report.day, report.status, report.detail, report.problems)
-    body = {**vars(report), "day": report.day.isoformat()}
+    body = {**vars(report), "day": report.day.isoformat(), "memory_mb": _peak_memory_mb()}
     return JSONResponse(body, status_code=502 if report.status == "failed" else 200)
 
 
