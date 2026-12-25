@@ -19,7 +19,10 @@ export function DetectionDetail({ spot, onClose, onBack }: DetectionDetailProps)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      // Um Esc fecha uma coisa só: o painel ignora o que já foi atendido.
+      event.preventDefault()
+      onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)

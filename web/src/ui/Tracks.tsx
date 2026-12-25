@@ -2,6 +2,7 @@ import { TRACK_COLORS } from '../data/tracks'
 import type { Satellite } from '../data/types'
 import type { TracksState } from '../data/useTracks'
 import { useLanguage } from '../i18n/language'
+import { PanelHeader } from './PanelHeader'
 import { SATELLITE_NAMES } from './satellites'
 import { Switch } from './Switch'
 
@@ -12,18 +13,17 @@ export function Tracks({ isToday, on, onToggle, state, onRetry }: TracksProps) {
   const { t } = useLanguage()
   return (
     <section className="tracks">
-      <div className="tracks-row">
-        <h2 className="block-title">{t.tracksTitle}</h2>
-        <ul className="tracks-names">
-          {(Object.keys(TRACK_COLORS) as Satellite[]).map((satellite) => (
-            <li key={satellite}>
-              <span style={{ background: TRACK_COLORS[satellite] }} aria-hidden="true" />
-              {SATELLITE_NAMES[satellite]}
-            </li>
-          ))}
-        </ul>
+      <PanelHeader title={t.tracksTitle}>
         <Switch on={on} label={t.tracksTitle} onToggle={onToggle} />
-      </div>
+      </PanelHeader>
+      <ul className="tracks-names">
+        {(Object.keys(TRACK_COLORS) as Satellite[]).map((satellite) => (
+          <li key={satellite}>
+            <span style={{ background: TRACK_COLORS[satellite] }} aria-hidden="true" />
+            {SATELLITE_NAMES[satellite]}
+          </li>
+        ))}
+      </ul>
       <p className="small tracks-note" role="status">
         {state.status === 'loading' ? (
           t.tracksLoading

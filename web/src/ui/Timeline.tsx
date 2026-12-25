@@ -61,6 +61,12 @@ export function Timeline({ selection, today }: { selection: Selection; today: st
     input.addEventListener('change', onChange)
     return () => {
       window.clearTimeout(timer)
+      // O painel fechou durante a pausa do teclado: o dia escolhido vale mesmo assim.
+      const target = pending.current
+      pending.current = null
+      if (keyboard && target && target.from === latest.current.chosen) {
+        navigate(pathForDay(latest.current.language, target.day, latest.current.today))
+      }
       input.removeEventListener('keydown', onKey)
       input.removeEventListener('pointerdown', onPointer)
       input.removeEventListener('pointerup', onRelease)

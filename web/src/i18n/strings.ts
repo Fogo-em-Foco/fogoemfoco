@@ -4,6 +4,24 @@ const en = {
   pageTitle: 'Fogo em Foco · Heat detections worldwide',
   description: 'Satellite heat detections worldwide',
 
+  menu: 'Menu',
+  panels: {
+    day: 'Detections of the day',
+    satellites: 'Satellites',
+    wind: 'Wind',
+    facts: 'Facts',
+    countries: 'Countries',
+    sources: 'Data sources',
+  },
+  sources: [
+    ['Detections', [['NASA FIRMS', 'https://firms.modaps.eosdis.nasa.gov/']]],
+    ['Orbits', [['CelesTrak', 'https://celestrak.org/']]],
+    ['Wind', [['NOAA GFS', 'https://registry.opendata.aws/noaa-gfs-bdp-pds/']]],
+    ['Map', [['Mapbox', 'https://www.mapbox.com/about/maps/'], ['OpenStreetMap', 'https://www.openstreetmap.org/copyright']]],
+    ['Earth images', [['NASA', 'https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry']]],
+    ['Countries', [['Natural Earth', 'https://www.naturalearthdata.com/']]],
+  ] as [string, [string, string][]][],
+
   // As datas são dias UTC, já formatados.
   loading: (day: string) => `Loading ${day}…`,
   totalToday: (day: string) => `detections today, ${day} (UTC)`,
@@ -48,8 +66,10 @@ const en = {
 
   // Vento de um modelo: nunca "tempo real". O horário é o do arquivo, já formatado.
   windTitle: 'Wind',
-  windToday: (time: string) => `forecast for ${time}, at 10\u00a0m`,
-  windDay: (time: string) => `estimate for ${time}, at 10\u00a0m`,
+  windNote:
+    'The streaks show where the wind is blowing, 10\u00a0m above the ground. The faster they move, the stronger the wind.',
+  windToday: (time: string) => `NOAA forecast for ${time}.`,
+  windDay: (time: string) => `NOAA estimate for ${time}.`,
   windLoading: 'Loading wind…',
   windUnavailable: 'Wind unavailable.',
 
@@ -70,14 +90,11 @@ const en = {
   clocksTitle: 'Current time',
   disclaimer: 'A heat detection is not a confirmed fire.',
 
-  factTitle: 'Data fact',
-  factsTab: 'Facts',
   factsNoneTodayTitle: 'No facts for today yet.',
   factsNoneToday: "They will appear here when the day's first detections arrive.",
   factsNoneDay: 'No facts for this day.',
   factsLoading: 'Loading facts…',
   factsUnavailable: "Facts will appear once the day's data loads.",
-  countriesTab: 'Countries',
   rankingNote: 'Most detections of the day. It does not show burned area.',
   factCountries: {
     text: 'countries or territories had detections',
@@ -89,7 +106,7 @@ const en = {
   }),
   factTopFive: {
     text: 'of detections are in five countries or territories',
-    note: 'The list is in the Countries tab.',
+    note: 'The list is in the Countries panel.',
   },
   factTropics: {
     text: 'of detections are between the tropics',
@@ -177,8 +194,8 @@ const en = {
   detailClose: 'Close details',
   detailBack: 'Back to default view',
 
-  openPanel: 'Open panel',
-  closePanel: 'Close panel',
+  lightTheme: 'Light theme',
+  darkTheme: 'Dark theme',
   chooseLanguage: 'Choose language',
   projectGithub: 'Project GitHub',
   authorLinkedin: "Pedro's LinkedIn",
@@ -189,6 +206,24 @@ export type Strings = typeof en
 const pt: Strings = {
   pageTitle: 'Fogo em Foco · Detecções de calor no mundo',
   description: 'Detecções de calor por satélite no mundo',
+
+  menu: 'Menu',
+  panels: {
+    day: 'Detecções do dia',
+    satellites: 'Satélites',
+    wind: 'Vento',
+    facts: 'Curiosidades',
+    countries: 'Países',
+    sources: 'Fontes dos dados',
+  },
+  sources: [
+    ['Detecções', [['NASA FIRMS', 'https://firms.modaps.eosdis.nasa.gov/']]],
+    ['Órbitas', [['CelesTrak', 'https://celestrak.org/']]],
+    ['Vento', [['NOAA GFS', 'https://registry.opendata.aws/noaa-gfs-bdp-pds/']]],
+    ['Mapa', [['Mapbox', 'https://www.mapbox.com/about/maps/'], ['OpenStreetMap', 'https://www.openstreetmap.org/copyright']]],
+    ['Imagens da Terra', [['NASA', 'https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry']]],
+    ['Países', [['Natural Earth', 'https://www.naturalearthdata.com/']]],
+  ],
 
   loading: (day) => `Carregando ${day}…`,
   totalToday: (day) => `detecções hoje, ${day} (UTC)`,
@@ -231,8 +266,10 @@ const pt: Strings = {
   tracksUnavailable: 'Trajetórias indisponíveis no momento.',
 
   windTitle: 'Vento',
-  windToday: (time) => `previsão para ${time}, a 10\u00a0m`,
-  windDay: (time) => `estimativa para ${time}, a 10\u00a0m`,
+  windNote:
+    'Os riscos mostram para onde o vento sopra, a 10\u00a0m do chão. Quanto mais rápidos, mais forte é o vento.',
+  windToday: (time) => `Previsão da NOAA para ${time}.`,
+  windDay: (time) => `Estimativa da NOAA para ${time}.`,
   windLoading: 'Carregando vento…',
   windUnavailable: 'Vento indisponível.',
 
@@ -253,14 +290,11 @@ const pt: Strings = {
   clocksTitle: 'Horário atual',
   disclaimer: 'Uma detecção de calor não é um incêndio confirmado.',
 
-  factTitle: 'Curiosidade dos dados',
-  factsTab: 'Curiosidades',
   factsNoneTodayTitle: 'Ainda sem curiosidades hoje.',
   factsNoneToday: 'Elas aparecem aqui quando chegarem as primeiras detecções do dia.',
   factsNoneDay: 'Sem curiosidades para este dia.',
   factsLoading: 'Carregando curiosidades…',
   factsUnavailable: 'As curiosidades aparecem quando os dados do dia carregarem.',
-  countriesTab: 'Países',
   rankingNote: 'Mais detecções no dia. Não mostra a área queimada.',
   factCountries: {
     text: 'países ou territórios tiveram detecções',
@@ -272,7 +306,7 @@ const pt: Strings = {
   }),
   factTopFive: {
     text: 'das detecções estão em cinco países ou territórios',
-    note: 'A lista está na aba Países.',
+    note: 'A lista está no painel Países.',
   },
   factTropics: {
     text: 'das detecções estão entre os trópicos',
@@ -360,8 +394,8 @@ const pt: Strings = {
   detailClose: 'Fechar detalhes',
   detailBack: 'Voltar à visão padrão',
 
-  openPanel: 'Abrir painel',
-  closePanel: 'Fechar painel',
+  lightTheme: 'Tema claro',
+  darkTheme: 'Tema escuro',
   chooseLanguage: 'Escolher idioma',
   projectGithub: 'GitHub do projeto',
   authorLinkedin: 'LinkedIn de Pedro',

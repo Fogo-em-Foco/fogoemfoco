@@ -11,26 +11,35 @@ import { useGlobe } from './map/useGlobe'
 import { usePath } from './navigation'
 import { DetectionDetail } from './ui/DetectionDetail'
 import { MotionNotice } from './ui/MotionNotice'
-import { Sidebar } from './ui/Sidebar'
+import { Brand, SITE_NAME } from './ui/Brand'
+import { DataNotice, DataStatus } from './ui/DataStatus'
+import { Menu } from './ui/Menu'
+import { Panel } from './ui/Panel'
+import type { PanelId } from './ui/panels'
+import { useLeaving, useSettled } from './ui/transitions'
 import { COMPACT_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from './ui/useMediaQuery'
 
-// A descrição em português cabe numa linha e o ✕ fica com 20 px de cada lado.
-const SIDEBAR_PX = 416
+// O que a fileira de ícones cobre à esquerda no computador, sozinha e com um painel aberto.
+const MENU_PX = 80
+const PANEL_PX = 412
 
 function App() {
   const { language, t } = useLanguage()
   const compact = useMediaQuery(COMPACT_QUERY)
-  // Aberta no computador e fechada no celular, até a pessoa escolher.
-  const [choice, setChoice] = useState<boolean | null>(null)
-  const open = choice ?? !compact
+  // Focos do dia abre no computador e nada abre no celular, até a pessoa escolher.
+  const [choice, setChoice] = useState<PanelId | null | undefined>(undefined)
+  const panel = choice === undefined ? (compact ? null : 'day') : choice
+
+  const shownPanel = useLeaving(panel)
 
   const [selected, setSelected] = useState<Hotspot | null>(null)
   // Estável de propósito: se mudasse, o mapa seria recriado (e contaria de novo na cota).
   const select = useCallback((spot: Hotspot) => {
     setSelected(spot)
     // Em tela pequena o painel cobriria o detalhe.
-    if (window.matchMedia(COMPACT_QUERY).matches) setChoice(false)
+    if (window.matchMedia(COMPACT_QUERY).matches) setChoice(null)
   }, [])
+  const closePanel = useCallback(() => setChoice(null), [])
   const closeDetail = useCallback(() => setSelected(null), [])
 
   const today = useToday()
@@ -57,6 +66,9 @@ function App() {
     setSelected(null)
   }
 
+  const covered = compact ? 0 : panel ? PANEL_PX : MENU_PX
+  // Primeiro o painel, depois o globo.
+  const globeCovered = useSettled(covered)
   const containerRef = useRef<HTMLDivElement>(null)
   // Só os pontos importam para o mapa: uma falha de atualização não os redesenha.
   const { status: globe, showDefaultView } = useGlobe(
@@ -65,7 +77,7 @@ function App() {
     tracks.state.view,
     wind.state.view?.data ?? null,
     language,
-    open && !compact ? SIDEBAR_PX : 0,
+    globeCovered,
     select,
   )
 
@@ -74,38 +86,62 @@ function App() {
     showDefaultView()
   }, [showDefaultView])
 
-  const totals = compact ? t.totalsInPanel : t.totalsBeside
+  // Só quando o total está mesmo na tela.
+  const totalShown = day !== null && data.status === 'ready' && (panel === 'day' || (compact && !panel))
+  const totals = !totalShown ? '' : compact ? t.totalsInPanel : t.totalsBeside
   const message = {
     loading: t.globeLoading,
     ready: null,
-    unavailable: `${t.globeUnavailable} ${totals}`,
-    unsupported: `${t.globeUnsupported} ${totals}`,
+    unavailable: `${t.globeUnavailable} ${totals}`.trim(),
+    unsupported: `${t.globeUnsupported} ${totals}`.trim(),
   }[globe]
 
   return (
-    <div className={open ? 'app app-open' : 'app'} style={{ '--sidebar': `${SIDEBAR_PX}px` } as CSSProperties}>
-      <Sidebar
-        selection={selection}
-        today={today}
-        data={data}
-        onRetry={retry}
-        tracks={{
-          // Data inválida não tem dia: vale a nota de hoje.
-          isToday: !day || day === today,
-          on: tracksOn,
-          onToggle: () => setTracksOn(!tracksOn),
-          state: tracks.state,
-          onRetry: tracks.retry,
-        }}
-        wind={{
-          on: windOn,
-          onToggle: () => (reducedMotion ? setMotionNotice(true) : setWindOn(!windOn)),
-          state: wind.state,
-          onRetry: wind.retry,
-        }}
-        open={open}
-        onToggle={() => setChoice(!open)}
+    <div className="app" style={{ '--covered': `${covered}px` } as CSSProperties}>
+      <h1 className="visually-hidden">{SITE_NAME}</h1>
+      <Menu
+        panel={panel}
+        active={{ satellites: tracksOn, wind: windOn }}
+        compact={compact}
+        onPanel={setChoice}
       />
+      <div className={shownPanel ? 'column column-open' : 'column'}>
+        {/* No celular, com tudo fechado, o total do dia continua à vista. */}
+        {!shownPanel && compact && (
+          <aside className="card">
+            <Brand />
+            <DataStatus selection={selection} today={today} data={data} />
+          </aside>
+        )}
+        <DataNotice selection={selection} today={today} data={data} onRetry={retry} />
+        {shownPanel && (
+          <Panel
+            panel={shownPanel}
+            // O primeiro painel já nasce na tela; só o que a pessoa abre entra com transição.
+            enters={choice !== undefined}
+            leaving={!panel}
+            selection={selection}
+            today={today}
+            data={data}
+            tracks={{
+              // Data inválida não tem dia: vale a nota de hoje.
+              isToday: !day || day === today,
+              on: tracksOn,
+              onToggle: () => setTracksOn(!tracksOn),
+              state: tracks.state,
+              onRetry: tracks.retry,
+            }}
+            wind={{
+              on: windOn,
+              onToggle: () => (reducedMotion ? setMotionNotice(true) : setWindOn(!windOn)),
+              state: wind.state,
+              onRetry: wind.retry,
+            }}
+            compact={compact}
+            onClose={closePanel}
+          />
+        )}
+      </div>
       <main className="stage">
         <div className="globe" ref={containerRef} role="region" aria-label={t.globeLabel} />
         <p className="globe-message" role="status">
