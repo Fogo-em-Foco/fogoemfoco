@@ -43,7 +43,7 @@ const DETAIL_PX = 356
 const BESIDE_DETAIL_PX = 600
 
 // Quem pede menos movimento ao sistema vê transições curtas, e não saltos: o autor pediu que sempre haja alguma.
-// O painel usa a mesma duração e curva da sidebar no CSS (--panel-ms).
+// O painel usa a mesma duração e curva do CSS (--panel-ms).
 const FLIGHT_MS = { full: 3200, reduced: 1200 }
 const PANEL_MS = { full: 520, reduced: 220 }
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t))
@@ -148,7 +148,7 @@ type GlobeOptions = {
   token: string
   language: Language
   getHotspots: () => Hotspot[]
-  /** Pixels que a sidebar cobre à esquerda. */
+  /** Pixels que o menu cobre à esquerda. */
   coveredLeft: number
   onSelect: (spot: Hotspot) => void
   onReady: () => void
@@ -271,7 +271,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
   return map
 }
 
-// Quanto a sidebar cobre de cada mapa, mesmo que o deslize até lá ainda não tenha terminado.
+// Quanto o menu cobre de cada mapa, mesmo que o deslize até lá ainda não tenha terminado.
 const coveredLeft = new WeakMap<MapboxMap, number>()
 
 function slideToCoveredLeft(map: MapboxMap) {
@@ -325,7 +325,7 @@ export function flyToDefaultView(map: MapboxMap) {
   })
 }
 
-/** Desloca o centro do globo com a sidebar. O mapa não muda de tamanho: nada é redesenhado do zero. */
+/** Desloca o centro do globo com o menu. O mapa não muda de tamanho: nada é redesenhado do zero. */
 export function setCoveredLeft(map: MapboxMap, left: number) {
   coveredLeft.set(map, left)
   // Durante um voo, espera: keepCoveredLeft desloca o globo quando ele terminar.

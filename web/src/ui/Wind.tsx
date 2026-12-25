@@ -4,12 +4,15 @@ import { Switch } from './Switch'
 
 export type WindProps = { on: boolean; onToggle: () => void; state: WindState; onRetry: () => void }
 
-/** Uma linha só. O horário é o do arquivo do modelo, então só aparece com o vento na tela. */
+/** O horário é o do arquivo do modelo, então só aparece com o vento na tela. */
 export function Wind({ on, onToggle, state, onRetry }: WindProps) {
   const { t, format } = useLanguage()
   return (
     <section className="wind">
-      <h2 className="block-title">{t.windTitle}</h2>
+      <div className="layer-row">
+        <h2 className="panel-title">{t.windTitle}</h2>
+        <Switch on={on} label={t.windTitle} onToggle={onToggle} />
+      </div>
       <p className="small" role="status">
         {state.status === 'loading' && t.windLoading}
         {state.status === 'error' && (
@@ -23,7 +26,6 @@ export function Wind({ on, onToggle, state, onRetry }: WindProps) {
         {state.status === 'ready' &&
           (state.view.live ? t.windToday : t.windDay)(format.hour(new Date(state.view.data.time)))}
       </p>
-      <Switch on={on} label={t.windTitle} onToggle={onToggle} />
     </section>
   )
 }

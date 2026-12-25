@@ -147,8 +147,11 @@ vi.mock('mapbox-gl', () => {
 
 const REFRESH_MS = 10 * 60_000
 let root: Root
+// Sem painel, só a fileira de ícones cobre o globo.
+const MENU_ONLY = 80
 const NOW = '2026-12-23T04:25:00Z'
 let failing = false
+let lastDetectionAt: string | null = null
 let tracksFailing = false
 let windFailing = false
 let requests: string[]
@@ -172,7 +175,7 @@ function respond(url: string) {
   }
   const body = url.includes('/api/config')
     ? { mapboxToken: 'pk.test' }
-    : { type: 'FeatureCollection', meta: { generatedAt: NOW, lastDetectionAt: null, total: features.length, invalid: 0, countries }, features }
+    : { type: 'FeatureCollection', meta: { generatedAt: NOW, lastDetectionAt, total: features.length, invalid: 0, countries }, features }
   return Promise.resolve(new Response(JSON.stringify(body)))
 }
 
@@ -187,6 +190,17 @@ async function settle() {
 async function click(selector: string) {
   await act(async () => document.querySelector<HTMLElement>(selector)!.click())
   await settle()
+}
+
+/** Abre o painel de um ícone; se já está aberto, não faz nada. */
+async function show(id: string) {
+  if (!document.querySelector(`.menu [data-panel="${id}"][aria-expanded="true"]`)) await click(`.menu [data-panel="${id}"]`)
+}
+
+/** Liga ou desliga uma camada pelo painel dela. */
+async function toggle(id: 'satellites' | 'wind') {
+  await show(id)
+  await click('.panel .switch')
 }
 
 const label = (selector: string) => document.querySelector(selector)?.getAttribute('aria-label')
@@ -214,6 +228,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date(NOW))
   failing = false
   windFailing = false
+  tracksFailing = false
+  lastDetectionAt = null
   countries = null
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', vi.fn((url: string) => respond(String(url))))
@@ -250,12 +266,11 @@ test('one map for the whole visit: languages, back, side panel and new data', as
     window.dispatchEvent(new PopStateEvent('popstate'))
   })
   expect(maps[0].padding.left).toBeGreaterThan(0)
-  await click('.sidebar .icon-button')
-  expect(maps[0].padding.left).toBe(0)
-  expect(document.activeElement).toBe(document.querySelector('.card .icon-button'))
-  await click('.card .icon-button')
-  expect(maps[0].padding.left).toBeGreaterThan(0)
-  expect(document.activeElement).toBe(document.querySelector('.sidebar .icon-button'))
+  await click('.menu [data-panel="day"]')
+  expect(document.querySelector('.panel')).toBeNull()
+  expect(maps[0].padding.left).toBe(MENU_ONLY)
+  await show('wind')
+  expect(maps[0].padding.left).toBeGreaterThan(MENU_ONLY)
   expect(requests.filter((url) => url.includes('/api/focos'))).toHaveLength(dataRequests)
 
   maps[0].setData.mockClear()
@@ -348,6 +363,7 @@ test('choosing a detection opens its details and flies there, never farther away
 test('each fact stays for ten seconds while the bar loses one part per second', async () => {
   features = Array.from({ length: 300 }, () => spot)
   await open('/pt/')
+  await show('facts')
   const state = () => [
     document.querySelector('.facts-position')?.textContent,
     document.querySelectorAll('.facts-timer .spent').length,
@@ -370,7 +386,7 @@ test('the globe ends up centered when a zoom or a flight interrupts the panel mo
     await settle()
   }
   maps[0].interrupt = true
-  await click('.sidebar .icon-button')
+  await click('.menu [data-panel="day"]')
   expect(maps[0].padding.left).toBe(168)
   maps[0].interrupt = false
   // Ainda em movimento: nada recomeça.
@@ -379,15 +395,15 @@ test('the globe ends up centered when a zoom or a flight interrupts the panel mo
   expect(maps[0].padding.left).toBe(168)
   maps[0].zooming = false
   await stop()
-  expect(maps[0].padding.left).toBe(0)
+  expect(maps[0].padding.left).toBe(MENU_ONLY)
 
   // Aberta no meio de um voo: só desloca quando ele termina, uma vez.
   maps[0].zooming = true
-  await click('.card .icon-button')
-  expect(maps[0].padding.left).toBe(0)
+  await show('day')
+  expect(maps[0].padding.left).toBe(MENU_ONLY)
   maps[0].zooming = false
   await stop()
-  expect(maps[0].padding.left).toBeGreaterThan(0)
+  expect(maps[0].padding.left).toBeGreaterThan(MENU_ONLY)
   const slides = maps[0].easeTo.mock.calls.length
   await stop()
   expect(maps[0].easeTo).toHaveBeenCalledTimes(slides)
@@ -405,7 +421,7 @@ test('with reduced motion the globe and the panel still move, only faster', asyn
     await open('/en/')
     Object.defineProperty(document.querySelector('.globe'), 'clientWidth', { value: 1440 })
     await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
-    await click('.sidebar .icon-button')
+    await click('.menu [data-panel="day"]')
     const [flight, slide] = [maps[0].flyTo.mock.calls[0][0], maps[0].easeTo.mock.calls[0][0]]
     // O cartão fica à direita: o ponto para à esquerda do centro.
     expect(flight.offset[0]).toBeLessThan(0)
@@ -443,8 +459,10 @@ const text = (selector: string) => document.querySelector(selector)?.textContent
 const days = () => requests.filter((url) => url.includes('/api/focos')).map((url) => url.split('date=')[1])
 const slider = () => document.querySelector<HTMLInputElement>('.timeline input')!
 
-/** Arrasta até ``position`` (29 é hoje); ``release`` solta. */
+/** Arrasta até ``position`` (29 é hoje) no painel do dia e volta ao que estava aberto; ``release`` solta. */
 async function drag(position: number, release = true) {
+  const before = document.querySelector<HTMLElement>('.menu [aria-expanded="true"]')?.dataset.panel ?? 'day'
+  await show('day')
   await act(async () => {
     slider().dispatchEvent(new Event('pointerdown', { bubbles: true }))
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(slider(), String(position))
@@ -452,6 +470,7 @@ async function drag(position: number, release = true) {
     if (release) slider().dispatchEvent(new Event('change', { bubbles: true }))
   })
   await settle()
+  if (release) await show(before)
 }
 
 async function goBack() {
@@ -464,7 +483,7 @@ test('today is the UTC day and refreshes; the page follows midnight', async () =
   features = [spot]
   await open('/pt/', false)
   expect(days()).toEqual(['2026-12-23'])
-  expect(text('.sidebar .status-total')).toBe('1 detecções hoje, 23/12/2026 (UTC)')
+  expect(text('.panel .status-total')).toBe('1 detecções hoje, 23/12/2026 (UTC)')
   expect(text('.timeline-day')).toBe('Hoje')
   await act(async () => vi.advanceTimersByTimeAsync(REFRESH_MS))
   expect(days()).toEqual(['2026-12-23', '2026-12-23'])
@@ -491,7 +510,7 @@ test('dragging shows the date at once and loads the day only on release', async 
   await drag(26)
   expect(window.location.pathname).toBe('/pt/20122026')
   expect(days()).toEqual(['2026-12-23', '2026-12-20'])
-  expect(text('.sidebar .status-total')).toBe('300 detecções em 20/12/2026 (UTC)')
+  expect(text('.panel .status-total')).toBe('300 detecções em 20/12/2026 (UTC)')
   expect(text('.timeline-ends')).toBe('24/11Hoje')
   expect(document.querySelector('.detail')).toBeNull()
   // Os pontos do dia anterior saem antes de os novos chegarem.
@@ -500,8 +519,10 @@ test('dragging shows the date at once and loads the day only on release', async 
   // Idioma mantém o dia e não pede nada de novo.
   await click('.languages a[lang="en"]')
   expect(window.location.pathname).toBe('/en/20122026')
-  expect(text('.sidebar .status-total')).toBe('300 detections on 20 Dec 2026 (UTC)')
+  expect(text('.panel .status-total')).toBe('300 detections on 20 Dec 2026 (UTC)')
+  await show('facts')
   expect(text('.facts')).toContain('by the 1,440 minutes of the day. In')
+  await show('day')
   expect(days()).toHaveLength(2)
 
   // Um dia passado não se atualiza sozinho.
@@ -538,21 +559,24 @@ test('arrow keys load only the day where the person stops', async () => {
 
 test('no detections, failure and wrong dates say different things', async () => {
   await open('/pt/20122026', false)
-  expect(text('.sidebar .status')).toBe('Sem dados para 20/12/2026.')
+  expect(text('.panel .status')).toBe('Sem dados para 20/12/2026.')
+  await show('facts')
   expect(text('.facts-message')).toBe('Sem curiosidades para este dia.')
   await act(async () => root.unmount())
 
   failing = true
   requests = []
   await open('/pt/20122026', false)
-  expect(text('.sidebar .notice')).toContain('Dados indisponíveis no momento.')
-  expect(text('.sidebar .status')).not.toContain('Sem dados')
+  expect(text('.data-notice .notice')).toContain('Dados indisponíveis no momento.')
+  expect(text('.panel')).not.toContain('Sem dados')
+  await show('facts')
   expect(text('.facts-message')).toBe('As curiosidades aparecem quando os dados do dia carregarem.')
+  await show('day')
   failing = false
   features = [spot]
-  await click('.sidebar .notice button')
+  await click('.data-notice .notice button')
   expect(days()).toEqual(['2026-12-20', '2026-12-20'])
-  expect(text('.sidebar .status-total')).toBe('1 detecções em 20/12/2026 (UTC)')
+  expect(text('.panel .status-total')).toBe('1 detecções em 20/12/2026 (UTC)')
   await act(async () => root.unmount())
 
   requests = []
@@ -563,12 +587,14 @@ test('no detections, failure and wrong dates say different things', async () => 
     ['/pt/24122026', 'Data indisponível.'],
   ]) {
     await open(path, false)
-    expect(text('.sidebar .notice strong'), path).toBe(title)
-    expect(document.querySelector('.facts')).toBeNull()
+    expect(text('.data-notice .notice strong'), path).toBe(title)
+    await show('facts')
+    expect(text('.facts-message'), path).toBe(title)
+    await show('day')
     if (path !== '/pt/24122026') await act(async () => root.unmount())
   }
   expect(days()).toEqual([])
-  await click('.sidebar .notice a')
+  await click('.data-notice .notice a')
   expect(window.location.pathname).toBe('/pt/')
   expect(days()).toEqual(['2026-12-23'])
 })
@@ -576,6 +602,7 @@ test('no detections, failure and wrong dates say different things', async () => 
 test('each half of the fact card turns it and restarts the ten seconds', async () => {
   features = [spot]
   await open('/pt/', false)
+  await show('facts')
   const [previous, next] = document.querySelectorAll<HTMLButtonElement>('.fact-half')
   expect([previous, next].map((half) => half.getAttribute('aria-label'))).toEqual([
     'Curiosidade anterior',
@@ -666,6 +693,7 @@ test('switching language or going to another day during the key pause keeps bar 
 test('the fact card turns only on click, never by passing the mouse', async () => {
   features = [spot]
   await open('/pt/', false)
+  await show('facts')
   const next = document.querySelector<HTMLButtonElement>('.fact-half-next')!
   await act(async () => {
     for (const type of ['pointerover', 'mouseover']) next.dispatchEvent(new MouseEvent(type, { bubbles: true }))
@@ -699,13 +727,14 @@ async function openWithGlobe(path: string) {
 test('tracks start off, then the satellites move with the clock and one request', async () => {
   features = [spot]
   await openWithGlobe('/pt/')
-  const toggle = document.querySelector('.tracks .switch')!
-  expect(toggle.getAttribute('aria-checked')).toBe('false')
+  await show('satellites')
+  const button = document.querySelector('.tracks .switch')!
+  expect(button.getAttribute('aria-checked')).toBe('false')
   expect(trackDays()).toEqual([])
   expect(maps[0].tracks).toBeNull()
 
-  await click('.tracks .switch')
-  expect(toggle.getAttribute('aria-checked')).toBe('true')
+  await toggle('satellites')
+  expect(button.getAttribute('aria-checked')).toBe('true')
   expect(text('.tracks-names')).toBe('NOAA-20NOAA-21')
   expect(text('.tracks-note')).toBe('Última volta de cada satélite. Posição calculada, aproximada.')
   expect(maps[0].tracks!.attribution).toContain('CelesTrak')
@@ -730,7 +759,7 @@ test('tracks start off, then the satellites move with the clock and one request'
 
   await click('.languages a[lang="en"]')
   expect(text('.tracks-note')).toContain('Last orbit of each satellite.')
-  await click('.tracks .switch')
+  await toggle('satellites')
   expect(maps[0].tracks).toBeNull()
   expect(maps[0].markers).toHaveLength(0)
   // Nomes e nota não dependem do interruptor.
@@ -740,7 +769,7 @@ test('tracks start off, then the satellites move with the clock and one request'
   await act(async () => vi.advanceTimersByTimeAsync(5000))
   expect(setData.mock.calls.length).toBe(updates)
   // Ligar de novo usa a resposta que já veio.
-  await click('.tracks .switch')
+  await toggle('satellites')
   expect(trackDays()).toEqual(['2026-12-23'])
   expect(maps).toHaveLength(1)
 })
@@ -749,7 +778,7 @@ test('at midnight the satellites keep moving while the new day arrives', async (
   vi.setSystemTime(new Date('2026-12-23T23:59:40Z'))
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.tracks .switch')
+  await toggle('satellites')
   const source = maps[0].tracks
   await act(async () => vi.advanceTimersByTimeAsync(40_000))
   await settle()
@@ -762,7 +791,7 @@ test('at midnight the satellites keep moving while the new day arrives', async (
 test('a past day shows its whole paths, still and without satellites', async () => {
   features = [spot]
   await openWithGlobe('/pt/20122026')
-  await click('.tracks .switch')
+  await toggle('satellites')
   expect(text('.tracks-note')).toContain('Voltas de cada satélite no dia.')
   expect(kinds(maps[0].tracks!.data)).toEqual(new Set(['LineString']))
   await act(async () => vi.advanceTimersByTimeAsync(5000))
@@ -778,11 +807,13 @@ test('a track failure has a button to try again and spares the rest', async () =
   features = [spot]
   tracksFailing = true
   await openWithGlobe('/pt/')
-  await click('.tracks .switch')
+  await toggle('satellites')
   expect(text('.tracks-note')).toBe('Trajetórias indisponíveis no momento. Tentar de novo')
-  expect(text('.sidebar .status-total')).toContain('detecções hoje')
-  expect(document.querySelector('.sidebar .notice')).toBeNull()
   expect(maps[0].tracks).toBeNull()
+  await show('day')
+  expect(text('.panel .status-total')).toContain('detecções hoje')
+  expect(document.querySelector('.data-notice .notice')).toBeNull()
+  await show('satellites')
   tracksFailing = false
   await click('.tracks-note button')
   expect(text('.tracks-note')).toContain('Última volta')
@@ -793,7 +824,7 @@ test('a failure at midnight keeps the satellites and tries again by itself', asy
   vi.setSystemTime(new Date('2026-12-23T23:59:40Z'))
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.tracks .switch')
+  await toggle('satellites')
   const source = maps[0].tracks
   tracksFailing = true
   await act(async () => vi.advanceTimersByTimeAsync(3 * 60_000))
@@ -815,7 +846,7 @@ test('if failures outlast the old answer, the message appears and requests stop'
   vi.setSystemTime(new Date('2026-12-23T23:59:40Z'))
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.tracks .switch')
+  await toggle('satellites')
   tracksFailing = true
   await act(async () => vi.advanceTimersByTimeAsync(20 * 60_000))
   await settle()
@@ -829,7 +860,7 @@ test('if failures outlast the old answer, the message appears and requests stop'
 test('waking up the next day never shows a satellite stopped in the wrong place', async () => {
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.tracks .switch')
+  await toggle('satellites')
   tracksFailing = true
   vi.setSystemTime(new Date('2026-12-24T09:00:00Z'))
   await act(async () => vi.advanceTimersByTimeAsync(16_000))
@@ -848,8 +879,9 @@ test('wind starts off, sits below names and detections, and follows the hour wit
   features = [spot]
   await openWithGlobe('/pt/')
   expect(windHours()).toEqual([])
+  await show('wind')
   expect(windText()).toBe('')
-  await click('.wind .switch')
+  await toggle('wind')
   expect(windHours()).toEqual(['2026-12-23T17'])
   expect(windText()).toBe('previsão para 17:00 UTC, a 10 m')
   const ids = maps[0].layers.map(({ id }) => id)
@@ -868,7 +900,7 @@ test('wind starts off, sits below names and detections, and follows the hour wit
 
   await click('.languages a[lang="en"]')
   expect(windText()).toBe('forecast for 18:00 UTC, at 10 m')
-  await click('.wind .switch')
+  await toggle('wind')
   expect(windLayer()).toBeUndefined()
   expect(maps[0].layers.some(({ id }) => id === 'wind-credit')).toBe(false)
   expect(windText()).toBe('')
@@ -878,7 +910,7 @@ test('wind starts off, sits below names and detections, and follows the hour wit
 test('wind follows the chosen day, always with the hour it is for', async () => {
   features = [spot]
   await openWithGlobe('/en/20122026')
-  await click('.wind .switch')
+  await toggle('wind')
   expect(windText()).toBe('estimate for 12:00 UTC, at 10 m')
   await drag(27)
   expect(windHours()).toEqual(['2026-12-20T12', '2026-12-21T12'])
@@ -889,7 +921,7 @@ test('at midnight the wind goes on into the new day', async () => {
   vi.setSystemTime(new Date('2026-12-23T23:59:40Z'))
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.wind .switch')
+  await toggle('wind')
   const layer = windLayer()
   await act(async () => vi.advanceTimersByTimeAsync(60_000))
   await settle()
@@ -902,11 +934,13 @@ test('a missing wind has a button to try again and spares the rest', async () =>
   features = [spot]
   windFailing = true
   await openWithGlobe('/pt/20122026')
-  await click('.wind .switch')
+  await toggle('wind')
   expect(windText()).toBe('Vento indisponível. Tentar de novo')
   expect(windLayer()).toBeUndefined()
-  expect(text('.sidebar .status-total')).toContain('detecções em')
-  expect(document.querySelector('.sidebar .notice')).toBeNull()
+  await show('day')
+  expect(text('.panel .status-total')).toContain('detecções em')
+  expect(document.querySelector('.data-notice .notice')).toBeNull()
+  await show('wind')
   windFailing = false
   await click('.wind .link-button')
   expect(windText()).toBe('estimativa para 12:00 UTC, a 10 m')
@@ -917,7 +951,7 @@ test('if the new hour fails, the old wind stays with its own hour, but not for l
   vi.setSystemTime(new Date('2026-12-23T17:59:40Z'))
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.wind .switch')
+  await toggle('wind')
   windFailing = true
   await act(async () => vi.advanceTimersByTimeAsync(30 * 60_000))
   await settle()
@@ -937,7 +971,7 @@ test('coming back from a day without wind shows the wind that still holds, not a
   vi.setSystemTime(new Date('2026-12-23T17:59:00Z'))
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.wind .switch')
+  await toggle('wind')
   windFailing = true
   await drag(26)
   expect(windText()).toBe('Vento indisponível. Tentar de novo')
@@ -951,7 +985,7 @@ test('noon seen as a forecast is asked again once the day has passed', async () 
   vi.setSystemTime(new Date('2026-12-23T12:30:00Z'))
   features = [spot]
   await openWithGlobe('/pt/')
-  await click('.wind .switch')
+  await toggle('wind')
   vi.setSystemTime(new Date('2026-12-24T09:00:00Z'))
   await act(async () => vi.advanceTimersByTimeAsync(16_000))
   await settle()
@@ -977,11 +1011,12 @@ test('with reduced motion the wind stays off and each try shows how to turn the 
     })
   features = [spot]
   await openWithGlobe('/pt/')
+  await show('wind')
   const wind = document.querySelector<HTMLButtonElement>('.wind .switch')!
   expect(document.querySelector('.motion-notice')).toBeNull()
 
   wind.focus()
-  await click('.wind .switch')
+  await toggle('wind')
   expect(text('.motion-notice h2')).toBe('Movimento reduzido está ativo')
   expect(document.querySelectorAll('.motion-notice li')).toHaveLength(3)
   expect(wind.getAttribute('aria-checked')).toBe('false')
@@ -994,15 +1029,15 @@ test('with reduced motion the wind stays off and each try shows how to turn the 
   expect(document.activeElement).toBe(wind)
   // Com uma detecção aberta, um Esc fecha só o aviso.
   await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
-  await click('.wind .switch')
+  await toggle('wind')
   expect(document.querySelector('.motion-notice')).not.toBeNull()
   await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
   expect(document.querySelector('.motion-notice')).toBeNull()
   expect(document.querySelector('.detail')).not.toBeNull()
-  await click('.wind .switch')
+  await toggle('wind')
 
   // Quem já foi para outro controle continua nele quando o aviso sai.
-  const day = document.querySelector<HTMLInputElement>('.timeline input')!
+  const day = document.querySelector<HTMLElement>('.menu [data-panel="day"]')!
   day.focus()
 
   // A opção foi desligada no aparelho: o aviso sai e o vento liga normalmente.
@@ -1010,7 +1045,7 @@ test('with reduced motion the wind stays off and each try shows how to turn the 
   expect(document.querySelector('.motion-notice')).toBeNull()
   expect(document.activeElement).toBe(day)
   expect(windLayer()).toBeUndefined()
-  await click('.wind .switch')
+  await toggle('wind')
   expect(windLayer()).toBeDefined()
 
   // Ligada com o vento na tela: o vento sai, sem aviso que ninguém pediu.
@@ -1020,7 +1055,7 @@ test('with reduced motion the wind stays off and each try shows how to turn the 
   expect(document.querySelector('.motion-notice')).toBeNull()
 })
 
-test('the countries tab lists the ranking, survives a change of day and holds the facts still', async () => {
+test('the countries panel lists the ranking and survives a change of language and day', async () => {
   features = Array.from({ length: 10 }, () => spot)
   countries = {
     count: 7,
@@ -1035,18 +1070,18 @@ test('the countries tab lists the ranking, survives a change of day and holds th
     square: { total: 4, country: { en: 'Brazil', pt: 'Brasil' } },
   }
   await open('/pt/')
+  await show('facts')
   // Sem pontos no mar, com potências iguais e menos de 0,1 por minuto, essas três curiosidades não entram.
   expect(text('.facts-position')).toBe('1 de 17')
   const all = [...document.querySelectorAll('.fact')].map((fact) => fact.textContent)
-  expect(all).toContain('50% das detecções estão em cinco países ou territóriosA lista está na aba Países.')
+  expect(all).toContain('50% das detecções estão em cinco países ou territóriosA lista está no painel Países.')
   expect(all).toContain('12,3°\u00a0N é a latitude da detecção mais ao norteFica fora dos países do mapa simplificado que usamos: no mar ou numa ilha pequena.')
   expect(all).toContain('30,1°\u00a0S é a latitude da detecção mais ao sulPaís ou território mais próximo: Brasil.')
 
-  await click('.facts-tabs button:last-child')
+  await show('countries')
   const rows = () => [...document.querySelectorAll('.ranking li')].map((row) => row.textContent)
   expect(rows()).toEqual(['1Brasil440%', '2Sudão do Sul110%'])
   expect(document.querySelector('.fact-half')).toBeNull()
-  await act(async () => vi.advanceTimersByTimeAsync(15_000))
 
   await click('.languages a[lang="en"]')
   expect(rows()[1]).toBe('2South Sudan110%')
@@ -1054,20 +1089,23 @@ test('the countries tab lists the ranking, survives a change of day and holds th
   await settle()
   expect(rows()).toHaveLength(2)
 
-  await click('.facts-tabs button:first-child')
+  await show('facts')
   expect(text('.facts-position')).toBe('1 of 17')
 })
 
-test('without the count per country the card keeps the other facts and has no tabs', async () => {
+test('without the count per country the facts stay and the list says it is missing', async () => {
   features = [spot]
   await open('/en/')
-  expect(document.querySelector('.facts-tabs')).toBeNull()
+  await show('facts')
   expect(text('.facts-position')).toBe('1 of 9')
+  await show('countries')
+  expect(text('.facts-message')).toBe('Data unavailable right now.')
 })
 
 test('a nearly empty day never shows a zero average, a shared first place or a singular count', async () => {
   features = [spot, { ...spot, properties: { ...spot.properties, acquiredAt: '2026-12-23T01:10:00Z' } }]
   await open('/pt/')
+  await show('facts')
   const all = [...document.querySelectorAll('.fact')].map((fact) => fact.textContent).join('\n')
   expect(all).not.toContain('por minuto')
   expect(all).not.toContain('é a hora com mais')
@@ -1076,24 +1114,27 @@ test('a nearly empty day never shows a zero average, a shared first place or a s
 
 test('an empty today offers the day before, in both languages, until detections arrive', async () => {
   await open('/en/', false)
-  expect(text('.sidebar .status')).toBe('No detections today so far. The day starts at 00:00 UTC (21:00 GMT-3). View yesterday')
+  expect(text('.panel .status')).toBe('No detections today so far. The day starts at 00:00 UTC (21:00 GMT-3). View yesterday')
+  await show('facts')
   expect(text('.facts-message')).toBe("No facts for today yet. They will appear here when the day's first detections arrive.")
   expect(document.querySelector('.facts button')).toBeNull()
   await act(async () => root.unmount())
   requests = []
   await open('/pt/', false)
-  expect(text('.sidebar .status a')).toBe('Ver ontem')
+  expect(text('.panel .status a')).toBe('Ver ontem')
+  await show('facts')
   expect(text('.facts-message')).toBe(
     'Ainda sem curiosidades hoje. Elas aparecem aqui quando chegarem as primeiras detecções do dia.',
   )
+  await show('day')
   features = [spot]
-  await click('.sidebar .status a')
+  await click('.panel .status a')
   expect(window.location.pathname).toBe('/pt/22122026')
   expect(days()).toEqual(['2026-12-23', '2026-12-22'])
-  expect(document.querySelector('.sidebar .status a')).toBeNull()
+  expect(document.querySelector('.panel .status a')).toBeNull()
   await goBack()
-  expect(text('.sidebar .status-total')).toContain('1 detecções')
-  expect(document.querySelector('.sidebar .status a')).toBeNull()
+  expect(text('.panel .status-total')).toContain('1 detecções')
+  expect(document.querySelector('.panel .status a')).toBeNull()
 })
 
 test('the fact card is always there: loading, then waiting for today, then the facts by themselves', async () => {
@@ -1105,6 +1146,7 @@ test('the fact card is always there: loading, then waiting for today, then the f
     return answer(...call)
   })
   await open('/pt/', false)
+  await show('facts')
   expect(text('.facts-message')).toBe('Carregando curiosidades…')
   release()
   await settle()
@@ -1114,4 +1156,110 @@ test('the fact card is always there: loading, then waiting for today, then the f
   await settle()
   expect(document.querySelector('.facts-message')).toBeNull()
   expect(text('.facts-position')).toContain('1 de ')
+})
+
+test('one panel at a time: the icon opens it, closes it and shows which layers are on', async () => {
+  features = [spot]
+  await openWithGlobe('/pt/')
+  const icons = [...document.querySelectorAll<HTMLElement>('.menu button')]
+  expect(icons.map((icon) => icon.getAttribute('aria-label'))).toEqual([
+    'Focos do dia',
+    'Satélites',
+    'Vento',
+    'Fatos',
+    'Países',
+    'Fontes dos dados',
+  ])
+  expect(text('.panel')).toContain('Uma detecção de calor não é um incêndio confirmado.')
+  await toggle('satellites')
+  expect(document.querySelectorAll('.panel')).toHaveLength(1)
+  expect(document.querySelector('.timeline')).toBeNull()
+
+  // Fechar o painel não desliga a camada, e a bolinha fica.
+  await click('.menu [data-panel="satellites"]')
+  expect(document.querySelector('.panel')).toBeNull()
+  expect(document.querySelector('.card')).toBeNull()
+  expect(maps[0].tracks).not.toBeNull()
+  expect([...document.querySelectorAll<HTMLElement>('.menu-active')].map((icon) => icon.dataset.panel)).toEqual(['satellites'])
+})
+
+test('failed or old data says so with any panel open, or none', async () => {
+  failing = true
+  await openWithGlobe('/pt/')
+  const notice = document.querySelector('.data-notice')
+  for (const id of ['day', 'wind', 'countries']) {
+    await show(id)
+    expect(text('.data-notice'), id).toContain('Dados indisponíveis no momento.')
+  }
+  await click('.menu [data-panel="countries"]')
+  expect(text('.data-notice')).toContain('Dados indisponíveis no momento.')
+
+  // Uma detecção de 22/12 às 17:00 já está atrasada; o aviso usa o mesmo nó, que o leitor de tela acompanha.
+  failing = false
+  lastDetectionAt = '2026-12-22T17:00:00Z'
+  features = [spot]
+  await click('.data-notice button')
+  expect(text('.data-notice')).toContain('Dados atrasados:')
+  await show('satellites')
+  expect(text('.data-notice')).toContain('Dados atrasados:')
+  failing = true
+  await act(async () => vi.advanceTimersByTimeAsync(REFRESH_MS + 1000))
+  await settle()
+  expect(text('.data-notice')).toContain('A última atualização falhou.')
+  expect(document.querySelector('.data-notice')).toBe(notice)
+})
+
+test('Esc closes the panel and gives the focus back to its icon', async () => {
+  await open('/pt/')
+  await show('satellites')
+  document.querySelector<HTMLElement>('.panel .switch')!.focus()
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+  expect(document.querySelector('.panel')).toBeNull()
+  expect(document.activeElement).toBe(document.querySelector('.menu [data-panel="satellites"]'))
+})
+
+test('one Esc closes the detail and leaves the panel open', async () => {
+  features = [spot]
+  await open('/pt/')
+  await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  await show('wind')
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+  await act(async () => window.dispatchEvent(escape))
+  expect(escape.defaultPrevented).toBe(true)
+  expect(document.querySelector('.detail')).toBeNull()
+  expect(document.querySelector('.panel')).not.toBeNull()
+  // No navegador o detalhe já saiu da página quando o painel recebe o mesmo Esc: a marca é o que vale.
+  const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+  handled.preventDefault()
+  await act(async () => window.dispatchEvent(handled))
+  expect(document.querySelector('.panel')).not.toBeNull()
+})
+
+test('closing the panel during the key pause still loads the chosen day', async () => {
+  await open('/pt/')
+  await arrow(26)
+  await click('.menu [data-panel="day"]')
+  expect(window.location.pathname).toBe('/pt/20122026')
+})
+
+test('on a phone nothing opens by itself, and language and links sit in the data sources', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('max-width'),
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  features = [spot]
+  await open('/pt/')
+  expect(document.querySelector('.panel')).toBeNull()
+  expect(text('.card')).toContain('1 detecções hoje')
+  expect(document.querySelector('.menu a')).toBeNull()
+  await show('sources')
+  expect(document.querySelector('.card')).toBeNull()
+  await click('.panel .languages a[lang="en"]')
+  expect(window.location.pathname).toBe('/en/')
+  expect(text('.panel h2')).toBe('Data sources')
+  // Escolher uma detecção fecha o painel, que cobriria o detalhe.
+  await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  expect(document.querySelector('.panel')).toBeNull()
+  expect(document.querySelector('.detail')).not.toBeNull()
 })

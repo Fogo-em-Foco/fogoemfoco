@@ -1,7 +1,5 @@
 import { useEffect, type RefObject } from 'react'
 
-const isVisible = (element: Element) => getComputedStyle(element).visibility !== 'hidden'
-
 /** Ao fechar o cartão, o foco volta para onde estava. Chamar antes do efeito que leva o foco ao cartão. */
 export function useReturnFocus(card: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -12,10 +10,11 @@ export function useReturnFocus(card: RefObject<HTMLElement | null>) {
       const active = document.activeElement
       if (active && active !== document.body && !element?.contains(active)) return
       if (!(previous instanceof HTMLElement)) return
-      // O botão da sidebar pode ter sumido enquanto o cartão estava aberto: vale o que ficou no lugar.
-      const target = isVisible(previous)
+      // O painel de onde a pessoa veio pode ter fechado: vale o ícone aberto ou o primeiro da fileira.
+      const target = previous.isConnected
         ? previous
-        : [...document.querySelectorAll<HTMLElement>('[aria-controls="sidebar"]')].find(isVisible)
+        : (document.querySelector<HTMLElement>('.menu [aria-expanded="true"]') ??
+          document.querySelector<HTMLElement>('.menu button'))
       target?.focus()
     }
   }, [card])

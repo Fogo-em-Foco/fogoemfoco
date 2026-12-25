@@ -12,18 +12,18 @@ export function Tracks({ isToday, on, onToggle, state, onRetry }: TracksProps) {
   const { t } = useLanguage()
   return (
     <section className="tracks">
-      <div className="tracks-row">
-        <h2 className="block-title">{t.tracksTitle}</h2>
-        <ul className="tracks-names">
-          {(Object.keys(TRACK_COLORS) as Satellite[]).map((satellite) => (
-            <li key={satellite}>
-              <span style={{ background: TRACK_COLORS[satellite] }} aria-hidden="true" />
-              {SATELLITE_NAMES[satellite]}
-            </li>
-          ))}
-        </ul>
+      <div className="layer-row">
+        <h2 className="panel-title">{t.tracksTitle}</h2>
         <Switch on={on} label={t.tracksTitle} onToggle={onToggle} />
       </div>
+      <ul className="tracks-names">
+        {(Object.keys(TRACK_COLORS) as Satellite[]).map((satellite) => (
+          <li key={satellite}>
+            <span style={{ background: TRACK_COLORS[satellite] }} aria-hidden="true" />
+            {SATELLITE_NAMES[satellite]}
+          </li>
+        ))}
+      </ul>
       <p className="small tracks-note" role="status">
         {state.status === 'loading' ? (
           t.tracksLoading
