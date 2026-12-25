@@ -2,6 +2,7 @@ import { TRACK_COLORS } from '../data/tracks'
 import type { Satellite } from '../data/types'
 import type { TracksState } from '../data/useTracks'
 import { useLanguage } from '../i18n/language'
+import { PanelHeader } from './PanelHeader'
 import { SATELLITE_NAMES } from './satellites'
 import { Switch } from './Switch'
 
@@ -12,10 +13,9 @@ export function Tracks({ isToday, on, onToggle, state, onRetry }: TracksProps) {
   const { t } = useLanguage()
   return (
     <section className="tracks">
-      <div className="layer-row">
-        <h2 className="panel-title">{t.tracksTitle}</h2>
+      <PanelHeader title={t.tracksTitle}>
         <Switch on={on} label={t.tracksTitle} onToggle={onToggle} />
-      </div>
+      </PanelHeader>
       <ul className="tracks-names">
         {(Object.keys(TRACK_COLORS) as Satellite[]).map((satellite) => (
           <li key={satellite}>

@@ -26,7 +26,7 @@ export function Menu({ panel, active, compact, onPanel }: MenuProps) {
           aria-label={t.panels[id]}
           onClick={() => onPanel(id === panel ? null : id)}
         >
-          <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+          <svg className="line-icon" viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
             <path d={icon} />
           </svg>
           <span className="menu-name" aria-hidden="true">

@@ -1,5 +1,6 @@
 import type { WindState } from '../data/useWind'
 import { useLanguage } from '../i18n/language'
+import { PanelHeader } from './PanelHeader'
 import { Switch } from './Switch'
 
 export type WindProps = { on: boolean; onToggle: () => void; state: WindState; onRetry: () => void }
@@ -9,10 +10,10 @@ export function Wind({ on, onToggle, state, onRetry }: WindProps) {
   const { t, format } = useLanguage()
   return (
     <section className="wind">
-      <div className="layer-row">
-        <h2 className="panel-title">{t.windTitle}</h2>
+      <PanelHeader title={t.windTitle}>
         <Switch on={on} label={t.windTitle} onToggle={onToggle} />
-      </div>
+      </PanelHeader>
+      <p className="small">{t.windNote}</p>
       <p className="small" role="status">
         {state.status === 'loading' && t.windLoading}
         {state.status === 'error' && (

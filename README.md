@@ -9,7 +9,7 @@
 Fogo em Foco opens on a 3D globe. Each dot marks a heat detection recorded by a satellite on the chosen day, today by default. Days follow UTC.
 
 - **Dot size and color** show the fire radiative power (FRP, in megawatts), a measure of how much energy the detection is radiating. The legend on the page lists the bands.
-- **The row of icons** on the left (at the bottom on phones) opens one small panel at a time; click the same icon to close it. The first one, open by default on computers, shows the current time, the total number of detections worldwide and, for today, when the latest one was recorded (UTC, with GMT-3 as a reference). A dot on an icon means that its layer is on.
+- **The row of icons** on the left (at the bottom on phones) opens one small panel at a time; click the same icon to close it. The first one, open by default on computers, shows the current time, the total number of detections worldwide and, for today, when the latest one was recorded (UTC, with GMT-3 as a reference). A dot on an icon means that its layer is on. The sun or moon button switches between the dark and the light theme, and the browser remembers the choice.
 - **The day bar** goes from today back to the previous 29 days: drag it and release to load that day.
 - **Click any dot** to open its details: FRP, satellite, confidence, day or night, detection time and approximate coordinates.
 - **Satellite tracks**, off by default, draw where NOAA-20 and NOAA-21 passed: the last orbit with the satellites moving for today, or every orbit of a past day. Positions are calculated from the orbits published by [CelesTrak](https://celestrak.org/) and are approximate.

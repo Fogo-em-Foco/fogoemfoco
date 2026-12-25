@@ -11,6 +11,7 @@ import { useGlobe } from './map/useGlobe'
 import { usePath } from './navigation'
 import { DetectionDetail } from './ui/DetectionDetail'
 import { MotionNotice } from './ui/MotionNotice'
+import { Brand, SITE_NAME } from './ui/Brand'
 import { DataNotice, DataStatus } from './ui/DataStatus'
 import { Menu } from './ui/Menu'
 import { Panel } from './ui/Panel'
@@ -92,7 +93,7 @@ function App() {
 
   return (
     <div className="app" style={{ '--covered': `${covered}px` } as CSSProperties}>
-      <h1 className="visually-hidden">FOGO EM FOCO</h1>
+      <h1 className="visually-hidden">{SITE_NAME}</h1>
       <Menu
         panel={panel}
         active={{ satellites: tracksOn, wind: windOn }}
@@ -103,9 +104,7 @@ function App() {
         {/* No celular, com tudo fechado, o total do dia continua à vista. */}
         {!panel && compact && (
           <aside className="card">
-            <p className="brand" aria-hidden="true">
-              FOGO EM FOCO
-            </p>
+            <Brand />
             <DataStatus selection={selection} today={today} data={data} />
           </aside>
         )}

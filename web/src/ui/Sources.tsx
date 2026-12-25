@@ -1,10 +1,11 @@
 import { useLanguage } from '../i18n/language'
+import { PanelHeader } from './PanelHeader'
 
 export function Sources() {
   const { t } = useLanguage()
   return (
     <section>
-      <h2 className="panel-title">{t.panels.sources}</h2>
+      <PanelHeader title={t.panels.sources} />
       <p className="small">{t.description}</p>
       <dl className="sources">
         {t.sources.map(([what, links]) => (

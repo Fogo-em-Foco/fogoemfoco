@@ -66,8 +66,10 @@ const en = {
 
   // Vento de um modelo: nunca "tempo real". O horário é o do arquivo, já formatado.
   windTitle: 'Wind',
-  windToday: (time: string) => `forecast for ${time}, at 10\u00a0m`,
-  windDay: (time: string) => `estimate for ${time}, at 10\u00a0m`,
+  windNote:
+    'The streaks show where the wind is blowing, 10\u00a0m above the ground. The faster they move, the stronger the wind.',
+  windToday: (time: string) => `NOAA forecast for ${time}.`,
+  windDay: (time: string) => `NOAA estimate for ${time}.`,
   windLoading: 'Loading wind…',
   windUnavailable: 'Wind unavailable.',
 
@@ -192,6 +194,8 @@ const en = {
   detailClose: 'Close details',
   detailBack: 'Back to default view',
 
+  lightTheme: 'Light theme',
+  darkTheme: 'Dark theme',
   chooseLanguage: 'Choose language',
   projectGithub: 'Project GitHub',
   authorLinkedin: "Pedro's LinkedIn",
@@ -205,10 +209,10 @@ const pt: Strings = {
 
   menu: 'Menu',
   panels: {
-    day: 'Focos do dia',
+    day: 'Detecções do dia',
     satellites: 'Satélites',
     wind: 'Vento',
-    facts: 'Fatos',
+    facts: 'Curiosidades',
     countries: 'Países',
     sources: 'Fontes dos dados',
   },
@@ -262,8 +266,10 @@ const pt: Strings = {
   tracksUnavailable: 'Trajetórias indisponíveis no momento.',
 
   windTitle: 'Vento',
-  windToday: (time) => `previsão para ${time}, a 10\u00a0m`,
-  windDay: (time) => `estimativa para ${time}, a 10\u00a0m`,
+  windNote:
+    'Os riscos mostram para onde o vento sopra, a 10\u00a0m do chão. Quanto mais rápidos, mais forte é o vento.',
+  windToday: (time) => `Previsão da NOAA para ${time}.`,
+  windDay: (time) => `Estimativa da NOAA para ${time}.`,
   windLoading: 'Carregando vento…',
   windUnavailable: 'Vento indisponível.',
 
@@ -388,6 +394,8 @@ const pt: Strings = {
   detailClose: 'Fechar detalhes',
   detailBack: 'Voltar à visão padrão',
 
+  lightTheme: 'Tema claro',
+  darkTheme: 'Tema escuro',
   chooseLanguage: 'Escolher idioma',
   projectGithub: 'GitHub do projeto',
   authorLinkedin: 'LinkedIn de Pedro',

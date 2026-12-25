@@ -4,6 +4,7 @@ import { computeFacts } from '../data/facts'
 import type { Hotspot, HotspotsMeta } from '../data/types'
 import type { DataState } from '../data/useHotspots'
 import { useLanguage } from '../i18n/language'
+import { PanelHeader } from './PanelHeader'
 import { buildFacts, type Fact } from './factList'
 
 // Cada curiosidade fica dez segundos: a barra tem uma parte para cada um.
@@ -30,11 +31,8 @@ function FactMessage({ day, title, text }: { day?: string; title?: string; text:
   const { t, format } = useLanguage()
   return (
     <section className="facts">
-      <header className="facts-header">
-        <h2 className="panel-title">{t.panels.facts}</h2>
-        {day && <p className="facts-day">{format.day(day)}</p>}
-      </header>
-      <p className="facts-message">
+      <PanelHeader title={t.panels.facts}>{day && <p className="small">{format.day(day)}</p>}</PanelHeader>
+      <p className="panel-message">
         {title && <strong>{title} </strong>}
         {text}
       </p>
@@ -84,11 +82,11 @@ function FactCard({ facts, day }: { facts: Fact[]; day: string }) {
   const shown = facts[current]
   return (
     <section className="facts">
-      <header className="facts-header">
-        <h2 className="panel-title">{t.panels.facts}</h2>
-        <p className="facts-day">{day}</p>
-        <p className="facts-position">{t.factPosition(current + 1, facts.length)}</p>
-      </header>
+      <PanelHeader title={t.panels.facts}>
+        <p className="small">
+          {day} · <span className="facts-position">{t.factPosition(current + 1, facts.length)}</span>
+        </p>
+      </PanelHeader>
       {/* Todas ocupam o mesmo lugar e só uma aparece: a troca não muda a altura. */}
       <div className={step === 1 ? 'facts-stack' : 'facts-stack facts-back'}>
         {facts.map(({ value, text, note, name }, position) => (

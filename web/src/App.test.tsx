@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
 import { LanguageProvider } from './i18n/LanguageProvider'
 import { navigate } from './navigation'
+import { applySavedTheme } from './ui/theme'
 
 // Cada `new Map` conta na cota do Mapbox: estes testes contam quantas vezes isso acontece.
 const { maps } = vi.hoisted(() => ({ maps: [] as FakeMap[] }))
@@ -561,7 +562,7 @@ test('no detections, failure and wrong dates say different things', async () => 
   await open('/pt/20122026', false)
   expect(text('.panel .status')).toBe('Sem dados para 20/12/2026.')
   await show('facts')
-  expect(text('.facts-message')).toBe('Sem curiosidades para este dia.')
+  expect(text('.panel-message')).toBe('Sem curiosidades para este dia.')
   await act(async () => root.unmount())
 
   failing = true
@@ -570,7 +571,7 @@ test('no detections, failure and wrong dates say different things', async () => 
   expect(text('.data-notice .notice')).toContain('Dados indisponíveis no momento.')
   expect(text('.panel')).not.toContain('Sem dados')
   await show('facts')
-  expect(text('.facts-message')).toBe('As curiosidades aparecem quando os dados do dia carregarem.')
+  expect(text('.panel-message')).toBe('As curiosidades aparecem quando os dados do dia carregarem.')
   await show('day')
   failing = false
   features = [spot]
@@ -589,7 +590,7 @@ test('no detections, failure and wrong dates say different things', async () => 
     await open(path, false)
     expect(text('.data-notice .notice strong'), path).toBe(title)
     await show('facts')
-    expect(text('.facts-message'), path).toBe(title)
+    expect(text('.panel-message'), path).toBe(title)
     await show('day')
     if (path !== '/pt/24122026') await act(async () => root.unmount())
   }
@@ -704,13 +705,12 @@ test('the fact card turns only on click, never by passing the mouse', async () =
   expect(text('.facts-position')).toBe('2 de 9')
 })
 
-test('each clock block is light by day and dark by night in its own time', async () => {
+test('the clocks show the time in UTC and GMT-3', async () => {
   vi.setSystemTime(new Date('2026-12-23T19:30:00Z'))
   await open('/pt/', false)
   const clocks = [...document.querySelectorAll('.clock')]
   expect(clocks.map((clock) => clock.querySelector('.visually-hidden')?.textContent)).toEqual(['19:30', '16:30'])
   expect(clocks.map((clock) => clock.querySelector('strong')?.textContent)).toEqual(['19:30', '16:30'])
-  expect(clocks.map((clock) => clock.classList.contains('clock-night'))).toEqual([true, false])
 })
 
 const trackDays = () => requests.filter((url) => url.includes('/api/trajetorias')).map((url) => url.split('date=')[1])
@@ -872,7 +872,7 @@ test('waking up the next day never shows a satellite stopped in the wrong place'
 const windHours = () =>
   requests.filter((url) => url.includes('/api/vento')).map((url) => decodeURIComponent(url.split('time=')[1]))
 const windLayer = () => maps[0].layers.find(({ id }) => id === 'wind') as { field: { time: string } } | undefined
-const windText = () => text('.wind p')?.replace('\u00a0', ' ')
+const windText = () => text('.wind [role="status"]')?.replace('\u00a0', ' ')
 
 test('wind starts off, sits below names and detections, and follows the hour with the same layer', async () => {
   vi.setSystemTime(new Date('2026-12-23T17:58:30Z'))
@@ -883,7 +883,7 @@ test('wind starts off, sits below names and detections, and follows the hour wit
   expect(windText()).toBe('')
   await toggle('wind')
   expect(windHours()).toEqual(['2026-12-23T17'])
-  expect(windText()).toBe('previsão para 17:00 UTC, a 10 m')
+  expect(windText()).toBe('Previsão da NOAA para 17:00 UTC.')
   const ids = maps[0].layers.map(({ id }) => id)
   expect(ids.indexOf('wind')).toBeLessThan(ids.indexOf('country-label'))
   expect(ids.indexOf('wind')).toBeLessThan(ids.indexOf('hotspots-glow'))
@@ -893,13 +893,13 @@ test('wind starts off, sits below names and detections, and follows the hour wit
   await act(async () => vi.advanceTimersByTimeAsync(2 * 60_000))
   await settle()
   expect(windHours()).toEqual(['2026-12-23T17', '2026-12-23T18'])
-  expect(windText()).toBe('previsão para 18:00 UTC, a 10 m')
+  expect(windText()).toBe('Previsão da NOAA para 18:00 UTC.')
   // A mesma camada, com o vento novo: nada pisca.
   expect(windLayer()).toBe(layer)
   expect(layer!.field.time).toBe('2026-12-23T18:00:00Z')
 
   await click('.languages a[lang="en"]')
-  expect(windText()).toBe('forecast for 18:00 UTC, at 10 m')
+  expect(windText()).toBe('NOAA forecast for 18:00 UTC.')
   await toggle('wind')
   expect(windLayer()).toBeUndefined()
   expect(maps[0].layers.some(({ id }) => id === 'wind-credit')).toBe(false)
@@ -911,7 +911,7 @@ test('wind follows the chosen day, always with the hour it is for', async () => 
   features = [spot]
   await openWithGlobe('/en/20122026')
   await toggle('wind')
-  expect(windText()).toBe('estimate for 12:00 UTC, at 10 m')
+  expect(windText()).toBe('NOAA estimate for 12:00 UTC.')
   await drag(27)
   expect(windHours()).toEqual(['2026-12-20T12', '2026-12-21T12'])
   expect(windLayer()!.field.time).toBe('2026-12-21T12:00:00Z')
@@ -927,7 +927,7 @@ test('at midnight the wind goes on into the new day', async () => {
   await settle()
   expect(windHours().at(-1)).toBe('2026-12-24T00')
   expect(windLayer()).toBe(layer)
-  expect(windText()).toBe('previsão para 00:00 UTC, a 10 m')
+  expect(windText()).toBe('Previsão da NOAA para 00:00 UTC.')
 })
 
 test('a missing wind has a button to try again and spares the rest', async () => {
@@ -943,7 +943,7 @@ test('a missing wind has a button to try again and spares the rest', async () =>
   await show('wind')
   windFailing = false
   await click('.wind .link-button')
-  expect(windText()).toBe('estimativa para 12:00 UTC, a 10 m')
+  expect(windText()).toBe('Estimativa da NOAA para 12:00 UTC.')
   expect(windLayer()).toBeDefined()
 })
 
@@ -955,7 +955,7 @@ test('if the new hour fails, the old wind stays with its own hour, but not for l
   windFailing = true
   await act(async () => vi.advanceTimersByTimeAsync(30 * 60_000))
   await settle()
-  expect(windText()).toBe('previsão para 17:00 UTC, a 10 m')
+  expect(windText()).toBe('Previsão da NOAA para 17:00 UTC.')
   await act(async () => vi.advanceTimersByTimeAsync(2 * 3_600_000))
   await settle()
   expect(windText()).toBe('Vento indisponível. Tentar de novo')
@@ -964,7 +964,7 @@ test('if the new hour fails, the old wind stays with its own hour, but not for l
   await act(async () => vi.advanceTimersByTimeAsync(3_600_000))
   await settle()
   // A hora seguinte é pedida sozinha.
-  expect(windText()).toBe('previsão para 21:00 UTC, a 10 m')
+  expect(windText()).toBe('Previsão da NOAA para 21:00 UTC.')
 })
 
 test('coming back from a day without wind shows the wind that still holds, not an endless loading', async () => {
@@ -977,7 +977,7 @@ test('coming back from a day without wind shows the wind that still holds, not a
   expect(windText()).toBe('Vento indisponível. Tentar de novo')
   await act(async () => vi.advanceTimersByTimeAsync(2 * 60_000))
   await drag(29)
-  expect(windText()).toBe('previsão para 17:00 UTC, a 10 m')
+  expect(windText()).toBe('Previsão da NOAA para 17:00 UTC.')
   expect(windLayer()).toBeDefined()
 })
 
@@ -991,7 +991,7 @@ test('noon seen as a forecast is asked again once the day has passed', async () 
   await settle()
   await drag(28)
   expect(windHours().filter((hour) => hour === '2026-12-23T12')).toHaveLength(2)
-  expect(windText()).toBe('estimativa para 12:00 UTC, a 10 m')
+  expect(windText()).toBe('Estimativa da NOAA para 12:00 UTC.')
 })
 
 test('with reduced motion the wind stays off and each try shows how to turn the option off', async () => {
@@ -1099,7 +1099,7 @@ test('without the count per country the facts stay and the list says it is missi
   await show('facts')
   expect(text('.facts-position')).toBe('1 of 9')
   await show('countries')
-  expect(text('.facts-message')).toBe('Data unavailable right now.')
+  expect(text('.panel-message')).toBe('Data unavailable right now.')
 })
 
 test('a nearly empty day never shows a zero average, a shared first place or a singular count', async () => {
@@ -1116,14 +1116,14 @@ test('an empty today offers the day before, in both languages, until detections 
   await open('/en/', false)
   expect(text('.panel .status')).toBe('No detections today so far. The day starts at 00:00 UTC (21:00 GMT-3). View yesterday')
   await show('facts')
-  expect(text('.facts-message')).toBe("No facts for today yet. They will appear here when the day's first detections arrive.")
+  expect(text('.panel-message')).toBe("No facts for today yet. They will appear here when the day's first detections arrive.")
   expect(document.querySelector('.facts button')).toBeNull()
   await act(async () => root.unmount())
   requests = []
   await open('/pt/', false)
   expect(text('.panel .status a')).toBe('Ver ontem')
   await show('facts')
-  expect(text('.facts-message')).toBe(
+  expect(text('.panel-message')).toBe(
     'Ainda sem curiosidades hoje. Elas aparecem aqui quando chegarem as primeiras detecções do dia.',
   )
   await show('day')
@@ -1147,26 +1147,26 @@ test('the fact card is always there: loading, then waiting for today, then the f
   })
   await open('/pt/', false)
   await show('facts')
-  expect(text('.facts-message')).toBe('Carregando curiosidades…')
+  expect(text('.panel-message')).toBe('Carregando curiosidades…')
   release()
   await settle()
-  expect(text('.facts-message')).toContain('Ainda sem curiosidades hoje.')
+  expect(text('.panel-message')).toContain('Ainda sem curiosidades hoje.')
   features = [spot]
   await act(async () => vi.advanceTimersByTimeAsync(10 * 60 * 1000))
   await settle()
-  expect(document.querySelector('.facts-message')).toBeNull()
+  expect(document.querySelector('.panel-message')).toBeNull()
   expect(text('.facts-position')).toContain('1 de ')
 })
 
 test('one panel at a time: the icon opens it, closes it and shows which layers are on', async () => {
   features = [spot]
   await openWithGlobe('/pt/')
-  const icons = [...document.querySelectorAll<HTMLElement>('.menu button')]
+  const icons = [...document.querySelectorAll<HTMLElement>('.menu [data-panel]')]
   expect(icons.map((icon) => icon.getAttribute('aria-label'))).toEqual([
-    'Focos do dia',
+    'Detecções do dia',
     'Satélites',
     'Vento',
-    'Fatos',
+    'Curiosidades',
     'Países',
     'Fontes dos dados',
   ])
@@ -1216,6 +1216,56 @@ test('Esc closes the panel and gives the focus back to its icon', async () => {
   await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
   expect(document.querySelector('.panel')).toBeNull()
   expect(document.activeElement).toBe(document.querySelector('.menu [data-panel="satellites"]'))
+})
+
+test('the theme starts dark, changes with one click and is remembered, without a new map', async () => {
+  localStorage.clear()
+  applySavedTheme()
+  await open('/pt/')
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(label('.theme-button')).toBe('Tema claro')
+  await click('.theme-button')
+  expect(document.documentElement.dataset.theme).toBe('light')
+  expect(label('.theme-button')).toBe('Tema escuro')
+  expect(maps).toHaveLength(1)
+
+  // Na próxima visita, a escolha volta.
+  document.documentElement.dataset.theme = ''
+  applySavedTheme()
+  expect(document.documentElement.dataset.theme).toBe('light')
+  localStorage.clear()
+})
+
+test('with storage blocked, the theme button still matches the page when it mounts again', async () => {
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw new Error('bloqueado')
+  })
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('bloqueado')
+  })
+  applySavedTheme()
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('max-width'),
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  await open('/pt/')
+  await show('sources')
+  await click('.theme-button')
+  await show('day')
+  await show('sources')
+  expect(document.documentElement.dataset.theme).toBe('light')
+  expect(label('.theme-button')).toBe('Tema escuro')
+})
+
+test('the site name stays in place at the top while the panels change', async () => {
+  await open('/pt/')
+  const brand = document.querySelector('.panel > .brand')
+  for (const id of ['wind', 'facts', 'countries', 'sources', 'satellites']) {
+    await show(id)
+    expect(document.querySelector('.panel > .brand'), id).toBe(brand)
+    expect(document.querySelectorAll('.panel h2'), id).toHaveLength(1)
+  }
 })
 
 test('one Esc closes the detail and leaves the panel open', async () => {
