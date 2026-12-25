@@ -291,9 +291,8 @@ a {
   padding: 12px 16px 14px;
 }
 
-/* Cada parte de um painel separada da anterior pela mesma linha. */
-.panel-body > * + *,
-.panel-body > section > .panel-header + *,
+/* Uma linha entre as partes de um painel, mas não entre o título e o que vem logo depois. */
+.panel-body > * + *:not(.panel-header + *),
 .wind [role='status']:not(:empty) {
   margin-top: 12px;
   padding-top: 12px;
@@ -306,6 +305,10 @@ a {
   justify-content: space-between;
   gap: 12px;
   min-height: 22px;
+}
+
+.panel-header + * {
+  margin-top: 8px;
 }
 
 .panel-header h2 {
@@ -474,7 +477,7 @@ a {
 }
 
 .ranking {
-  margin: 0;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
   font-size: 13.5px;
