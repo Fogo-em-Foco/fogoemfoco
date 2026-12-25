@@ -37,8 +37,8 @@ A few things worth knowing:
 flowchart LR
     A[NASA FIRMS] --> B[Backend]
     F[CelesTrak orbits] --> B
-    G[NOAA GFS wind] --> B
-    B <-- daily job, past days --> H[(Postgres)]
+    G[NOAA GFS wind and weather] --> B
+    B <-- daily jobs, past days --> H[(Postgres)]
     B --> D[3D globe in the browser]
     E[Mapbox and NASA imagery] --> D
 ```
@@ -47,12 +47,14 @@ flowchart LR
 |---|---|---|
 | Frontend | Renders the globe, points, legend and detail card | React, TypeScript, Mapbox GL JS |
 | Backend | Fetches and validates detections, orbits and wind; counts countries; serves compressed data | FastAPI (Python) |
-| Storage | Keeps the last 35 days of detections and the daily totals | Postgres (Supabase) |
-| Hosting | Serves the website and the API from the same address, with one daily job | Vercel; a Docker image also works |
+| Storage | Keeps the last 35 days of detections, the daily totals, and the experimental forecast with its own inputs | Postgres (Supabase) |
+| Hosting | Serves the website and the API from the same address, with two daily jobs | Vercel; a Docker image also works |
 
-## Forecast study (experimental, not on the site)
+## Forecast (experimental, not on the site)
 
-The [`ml/`](ml/README.md) folder holds an offline study: can we estimate where the satellites will record a new detection on the next UTC day? It uses H3 hexagons, LightGBM, two years of NASA FIRMS detections and NOAA weather forecasts issued the day before. [The latest report](ml/INPUTS.md) compares every test so far. The final test has not been run yet. It is a forecast of satellite detections, not of fire and not a fire risk.
+The [`ml/`](ml/README.md) folder holds an offline study: can we estimate where the satellites will record a new detection on the next UTC day? It uses H3 hexagons, LightGBM, two years of NASA FIRMS detections and NOAA weather forecasts issued the day before. [The latest report](ml/INPUTS.md) compares every test so far. The final test has not been run yet.
+
+Once a day, a second job uses the chosen model to store a forecast of the day that has just started. It is stored only to be checked later: the site does not show it. It is a forecast of satellite detections, not of fire and not a fire risk.
 
 ## Project links
 
