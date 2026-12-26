@@ -69,6 +69,18 @@ a {
   color: inherit;
 }
 
+/* O texto da página antes de o React desenhar a tela, sobre o fundo do espaço. */
+.intro {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+  color: #a9b6cc;
+  text-align: center;
+}
+
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;

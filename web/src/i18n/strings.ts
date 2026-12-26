@@ -2,7 +2,7 @@
 // Valores já chegam formatados (ver format.ts).
 const en = {
   siteName: 'FIRE IN FOCUS',
-  pageTitle: 'Fire in Focus · Heat detections worldwide',
+  pageTitle: 'Fire in Focus · Satellite heat detections on a 3D globe',
   description: 'Satellite heat detections worldwide',
 
   menu: 'Menu',
@@ -233,7 +233,7 @@ export type Strings = typeof en
 
 const pt: Strings = {
   siteName: 'FOGO EM FOCO',
-  pageTitle: 'Fogo em Foco · Detecções de calor no mundo',
+  pageTitle: 'Fogo em Foco · Focos de calor no mundo em um globo 3D',
   description: 'Detecções de calor por satélite no mundo',
 
   menu: 'Menu',

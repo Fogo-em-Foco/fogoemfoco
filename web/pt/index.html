@@ -5,14 +5,30 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#f6f5f2" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Fogo em Foco · Detecções de calor no mundo</title>
+    <title>Fogo em Foco · Focos de calor no mundo em um globo 3D</title>
+    <meta name="description" content="Veja em um globo 3D os focos de calor detectados por satélite no mundo todo, dia a dia, com dados da NASA." />
     <link rel="canonical" href="https://fogoemfoco.ferds.dev/pt/" />
     <link rel="alternate" hreflang="en" href="https://fireinfocus.ferds.dev/en/" />
     <link rel="alternate" hreflang="pt-BR" href="https://fogoemfoco.ferds.dev/pt/" />
     <link rel="alternate" hreflang="x-default" href="https://fireinfocus.ferds.dev/en/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Fogo em Foco" />
+    <meta property="og:title" content="Fogo em Foco · Focos de calor no mundo em um globo 3D" />
+    <meta property="og:description" content="Veja em um globo 3D os focos de calor detectados por satélite no mundo todo, dia a dia, com dados da NASA." />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:image" content="https://fogoemfoco.ferds.dev/share-pt.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Só até o React desenhar a tela, que troca este conteúdo. -->
+    <div id="root">
+      <main class="intro">
+        <h1>Fogo em Foco</h1>
+        <p>Veja em um globo 3D os focos de calor detectados por satélite no mundo todo, dia a dia, com dados da NASA.</p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
