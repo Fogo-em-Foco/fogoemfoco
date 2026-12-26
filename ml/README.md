@@ -1,6 +1,6 @@
 # Next-day detections: offline study
 
-Part A of [issue #29](https://github.com/Fogo-em-Foco/fogoemfoco/issues/29). Question: using only past NASA FIRMS detections, can we estimate which areas of the world will have a new detection on the next UTC day, better than simple rules?
+Part A of [issue #29](https://github.com/Fogo-em-Foco/fire-in-focus/issues/29). Question: using only past NASA FIRMS detections, can we estimate which areas of the world will have a new detection on the next UTC day, better than simple rules?
 
 This folder is not part of the site. It is never deployed and does not touch the database. A forecast of detections is not a forecast of fire risk.
 

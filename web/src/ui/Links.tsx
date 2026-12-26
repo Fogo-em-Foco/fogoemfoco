@@ -86,7 +86,7 @@ export function Links() {
       <ThemeButton />
       <LanguageSwitch />
       <SocialLink
-        href="https://github.com/Fogo-em-Foco/fogoemfoco"
+        href="https://github.com/Fogo-em-Foco/fire-in-focus"
         label={t.projectGithub}
         icon={GITHUB_ICON}
         name="GitHub"

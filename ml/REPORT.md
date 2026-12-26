@@ -1,6 +1,6 @@
 # Report: can past detections tell where the next day's will be?
 
-Result of part A of [issue #29](https://github.com/Fogo-em-Foco/fogoemfoco/issues/29). This is an experimental forecast of **new satellite heat detections**. It is not a forecast of fire, and not a fire risk.
+Result of part A of [issue #29](https://github.com/Fogo-em-Foco/fire-in-focus/issues/29). This is an experimental forecast of **new satellite heat detections**. It is not a forecast of fire, and not a fire risk.
 
 ## Answer
 

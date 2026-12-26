@@ -12,7 +12,7 @@ import { useGlobe } from './map/useGlobe'
 import { usePath } from './navigation'
 import { DetectionDetail } from './ui/DetectionDetail'
 import { MotionNotice } from './ui/MotionNotice'
-import { Brand, SITE_NAME } from './ui/Brand'
+import { Brand } from './ui/Brand'
 import { DataNotice, DataStatus } from './ui/DataStatus'
 import { Menu } from './ui/Menu'
 import { Panel } from './ui/Panel'
@@ -112,7 +112,7 @@ function App() {
 
   return (
     <div className="app" style={{ '--covered': `${covered}px` } as CSSProperties}>
-      <h1 className="visually-hidden">{SITE_NAME}</h1>
+      <h1 className="visually-hidden">{t.siteName}</h1>
       <Menu
         panel={panel}
         active={{ day: spotsOn, satellites: tracksOn, wind: windOn, forecast: forecastOn }}

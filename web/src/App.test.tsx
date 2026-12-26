@@ -308,8 +308,10 @@ test('one map for the whole visit: languages, back, side panel and new data', as
   })
   const dataRequests = requests.filter((url) => url.includes('/api/focos')).length
 
+  expect([text('h1'), document.title]).toEqual(['FIRE IN FOCUS', 'Fire in Focus · Heat detections worldwide'])
   await click('.languages a[lang="pt-BR"]')
   expect(window.location.pathname).toBe('/pt/')
+  expect([text('h1'), document.title]).toEqual(['FOGO EM FOCO', 'Fogo em Foco · Detecções de calor no mundo'])
   await click('.languages a[lang="en"]')
   await act(async () => {
     window.history.replaceState(null, '', '/pt/')
