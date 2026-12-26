@@ -1,3 +1,4 @@
+import { decodeForecast, type Forecast, type ForecastResponse } from './forecast'
 import type { TracksResponse } from './tracks'
 import type { HotspotsResponse } from './types'
 import { decodeWind, type WindField, type WindResponse } from './wind'
@@ -26,6 +27,13 @@ export async function fetchWind(time: string, signal?: AbortSignal): Promise<Win
   const response = await fetch(`${API_BASE}/api/vento?${new URLSearchParams({ time })}`, { signal })
   if (!response.ok) throw new Error(`vento respondeu ${response.status}`)
   return decodeWind((await response.json()) as WindResponse)
+}
+
+/** Previsão experimental de um dia UTC. */
+export async function fetchForecast(date: string, signal?: AbortSignal): Promise<Forecast> {
+  const response = await fetch(`${API_BASE}/api/previsao?${new URLSearchParams({ date })}`, { signal })
+  if (!response.ok) throw new Error(`previsão respondeu ${response.status}`)
+  return decodeForecast((await response.json()) as ForecastResponse)
 }
 
 /** Token público do Mapbox, ou ``null`` se o servidor não tem um. */

@@ -1,12 +1,14 @@
 import mapboxgl, { type ExpressionSpecification, type GeoJSONSource, type Map as MapboxMap } from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import type { FeatureCollection, Point } from 'geojson'
+import { SPOT_OPACITY, spotsHidden } from './forecast'
 import { FRP_COLOR_EXPRESSION, FRP_RADIUS_EXPRESSION } from '../data/frp'
 import type { Hotspot } from '../data/types'
 import { STRINGS, type Language } from '../i18n/strings'
 import { stopTracks } from './tracks'
 import { stopWind } from './wind'
 
+export { showForecast } from './forecast'
 export { showTracks } from './tracks'
 export { showWind } from './wind'
 
@@ -148,6 +150,7 @@ type GlobeOptions = {
   token: string
   language: Language
   getHotspots: () => Hotspot[]
+  getSpotsOn: () => boolean
   /** Pixels que o menu cobre à esquerda. */
   coveredLeft: number
   onSelect: (spot: Hotspot) => void
@@ -208,6 +211,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
 
     addEarthImage(map)
 
+    const visibility = options.getSpotsOn() ? 'visible' : 'none'
     // generateId: o id de cada ponto é a posição dele na lista enviada ao mapa.
     map.addSource('hotspots', {
       type: 'geojson',
@@ -215,18 +219,25 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       generateId: true,
       // Acima deste zoom os blocos de pontos são reaproveitados: no voo eles sumiam até ser refeitos.
       maxzoom: POINT_TILES_MAX_ZOOM,
-      // O crédito da fonte fica junto dos créditos do mapa, mesmo com o painel fechado.
+    })
+    // Os créditos ficam junto dos do mapa, mesmo com o painel fechado. O Mapbox só credita fontes em
+    // uso, e os pontos podem ser desligados: esta fonte é vazia e existe pelo crédito.
+    map.addSource('credits', {
+      type: 'geojson',
+      data: toFeatureCollection([]),
       attribution: `${creditLink('https://firms.modaps.eosdis.nasa.gov/', 'NASA FIRMS')} | ${creditLink(EARTH_CREDIT_URL, 'NASA Blue Marble')}`,
     })
+    map.addLayer({ id: 'credits', type: 'circle', source: 'credits' })
 
     map.addLayer({
       id: 'hotspots-glow',
       type: 'circle',
       source: 'hotspots',
+      layout: { visibility },
       paint: {
         'circle-color': FRP_COLOR_EXPRESSION as unknown as ExpressionSpecification,
         'circle-radius': pointRadius(2.2),
-        'circle-opacity': 0.2,
+        'circle-opacity': SPOT_OPACITY.glow,
         'circle-blur': 1,
       },
     })
@@ -234,13 +245,14 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
       id: 'hotspots-core',
       type: 'circle',
       source: 'hotspots',
+      layout: { visibility },
       paint: {
         'circle-color': FRP_COLOR_EXPRESSION as unknown as ExpressionSpecification,
         'circle-radius': pointRadius(1),
-        'circle-opacity': 0.88,
+        'circle-opacity': SPOT_OPACITY.core,
         // Contorno escuro: o branco se somava nas áreas densas e apagava a cor da faixa de FRP.
         'circle-stroke-color': '#2a0f05',
-        'circle-stroke-opacity': 0.55,
+        'circle-stroke-opacity': SPOT_OPACITY.stroke,
         'circle-stroke-width': 0.5,
       },
     })
@@ -249,6 +261,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
   map.on('load', options.onReady)
 
   map.on('click', 'hotspots-core', (e) => {
+    if (spotsHidden(map)) return
     const feature = e.features?.[0]
     const spot = typeof feature?.id === 'number' ? getHotspots()[feature.id] : undefined
     // Numa atualização, a lista nova chega antes de o mapa redesenhar: a posição só
@@ -264,7 +277,7 @@ export function createGlobe(options: GlobeOptions): MapboxMap {
     }
   })
   map.on('mouseenter', 'hotspots-core', () => {
-    map.getCanvas().style.cursor = 'pointer'
+    if (!spotsHidden(map)) map.getCanvas().style.cursor = 'pointer'
   })
   map.on('mouseleave', 'hotspots-core', () => {
     map.getCanvas().style.cursor = ''
@@ -337,6 +350,11 @@ export function setCoveredLeft(map: MapboxMap, left: number) {
 export function updateHotspots(map: MapboxMap, hotspots: Hotspot[]) {
   const source = map.getSource('hotspots') as GeoJSONSource | undefined
   source?.setData(toFeatureCollection(hotspots))
+}
+
+/** Liga ou desliga os pontos. Desligados, também não recebem clique. */
+export function showSpots(map: MapboxMap, on: boolean) {
+  for (const id of ['hotspots-glow', 'hotspots-core']) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none')
 }
 
 export function setGlobeLanguage(map: MapboxMap, language: Language) {

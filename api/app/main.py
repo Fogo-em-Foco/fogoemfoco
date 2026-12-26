@@ -28,6 +28,8 @@ from starlette.types import Scope
 from .cache import TtlCache
 from .config import (
     CACHE_TTL_SECONDS,
+    CDN_FORECAST,
+    CDN_FORECAST_MISSING,
     CDN_RECENT_DAY,
     CDN_SETTLED_DAY,
     CDN_TRACKS,
@@ -225,6 +227,31 @@ async def vento(time_param: str = Query(alias="time")) -> Response:
         logger.warning("vento: %s", exc)
         raise HTTPException(status_code=503, detail="vento indisponível") from exc
     headers = {"Content-Encoding": "gzip", "Vercel-CDN-Cache-Control": CDN_WIND_PAST if past else CDN_WIND_NOW}
+    return Response(body, media_type="application/json", headers=headers)
+
+
+def _forecast_visible() -> bool:
+    """Até o teste final (DEC-041, DEC-044), só no endereço de teste da Vercel. ``FORECAST_LAYER=on`` é para
+    rodar no computador. Sem saber onde está, a resposta é não."""
+    return os.environ.get("VERCEL_ENV") == "preview" or os.environ.get("FORECAST_LAYER") == "on"
+
+
+@app.get("/api/previsao")
+async def previsao(date_param: str = Query(alias="date")) -> Response:
+    """A previsão experimental de um dia UTC, já guardada. ``bands`` nulo: não há previsão desse dia."""
+    if not _forecast_visible():
+        raise HTTPException(status_code=404, detail="Not Found")
+    day = _parse_day(date_param)
+    from .forecast_layer import encode_forecast
+
+    try:
+        async with open_forecast() as (store, model):
+            saved = await store.saved_forecast(day)
+        body = await asyncio.to_thread(encode_forecast, day, saved, model)
+    except Exception as exc:  # noqa: BLE001 - banco fora, tabela ausente, dado de outro modelo: 503, sem detalhe
+        logger.warning("previsão de %s: %s", day, exc.__class__.__name__)
+        raise HTTPException(status_code=503, detail="previsão indisponível") from exc
+    headers = {"Content-Encoding": "gzip", "Vercel-CDN-Cache-Control": CDN_FORECAST if saved else CDN_FORECAST_MISSING}
     return Response(body, media_type="application/json", headers=headers)
 
 

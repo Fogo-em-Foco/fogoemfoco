@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type CSSProperties } from 'react'
 import './styles.css'
 import type { Hotspot } from './data/types'
 import { selectionFromPath } from './data/day'
+import { useForecast } from './data/useForecast'
 import { useHotspots } from './data/useHotspots'
 import { useToday } from './data/useToday'
 import { useTracks } from './data/useTracks'
@@ -47,11 +48,20 @@ function App() {
   const day = selection.kind === 'day' ? selection.day : null
   const { data, retry } = useHotspots(day, day === today)
 
+  // Os pontos das detecções, ligados ao abrir. Sem eles, o detalhe aberto não teria a que se referir.
+  const [spotsOn, setSpotsOn] = useState(true)
+  const toggleSpots = () => {
+    setSpotsOn(!spotsOn)
+    setSelected(null)
+  }
+
   // Desligadas ao abrir; trocar de dia ou idioma mantém a escolha.
   const [tracksOn, setTracksOn] = useState(false)
   const tracks = useTracks(day, day === today, tracksOn)
   const [windOn, setWindOn] = useState(false)
   const wind = useWind(day, day === today, windOn)
+  const [forecastOn, setForecastOn] = useState(false)
+  const forecast = useForecast(day, day === today, forecastOn)
   // Com movimento reduzido o vento não liga: o clique explica por quê. Só um novo clique repete o aviso.
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY)
   const [motionNotice, setMotionNotice] = useState(false)
@@ -74,8 +84,10 @@ function App() {
   const { status: globe, showDefaultView } = useGlobe(
     containerRef,
     day && data.status === 'ready' ? data.hotspots : null,
+    spotsOn,
     tracks.state.view,
     wind.state.view?.data ?? null,
+    forecast.state.view?.data ?? null,
     language,
     globeCovered,
     select,
@@ -101,7 +113,7 @@ function App() {
       <h1 className="visually-hidden">{SITE_NAME}</h1>
       <Menu
         panel={panel}
-        active={{ satellites: tracksOn, wind: windOn }}
+        active={{ day: spotsOn, satellites: tracksOn, wind: windOn, forecast: forecastOn }}
         compact={compact}
         onPanel={setChoice}
       />
@@ -123,6 +135,8 @@ function App() {
             selection={selection}
             today={today}
             data={data}
+            spotsOn={spotsOn}
+            onSpots={toggleSpots}
             tracks={{
               // Data inválida não tem dia: vale a nota de hoje.
               isToday: !day || day === today,
@@ -136,6 +150,15 @@ function App() {
               onToggle: () => (reducedMotion ? setMotionNotice(true) : setWindOn(!windOn)),
               state: wind.state,
               onRetry: wind.retry,
+            }}
+            forecast={{
+              day: day ?? today,
+              isToday: !day || day === today,
+              on: forecastOn,
+              onToggle: () => setForecastOn(!forecastOn),
+              state: forecast.state,
+              onRetry: forecast.retry,
+              spotsOn,
             }}
             compact={compact}
             onClose={closePanel}

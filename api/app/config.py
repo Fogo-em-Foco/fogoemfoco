@@ -35,6 +35,9 @@ WIND_PAST_HOUR = 12
 WIND_TTL_SECONDS = 24 * 3600
 CDN_WIND_NOW = "public, s-maxage=3600"
 CDN_WIND_PAST = "public, s-maxage=604800, stale-while-revalidate=2592000"
+# Previsão (V4): uma previsão guardada não muda; a que falta pode sair a qualquer momento.
+CDN_FORECAST = "public, s-maxage=86400, stale-while-revalidate=604800"
+CDN_FORECAST_MISSING = "public, s-maxage=60"
 CACHE_TTL_SECONDS = 600
 # Cópia dos dias passados na rede da Vercel, por região. O dia que o job diário ainda pode
 # recalcular, ou que veio direto da FIRMS, vale pouco; o já fechado e guardado, um dia.

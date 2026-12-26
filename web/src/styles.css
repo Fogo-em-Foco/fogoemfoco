@@ -221,6 +221,13 @@ a {
   }
 }
 
+/* Numa janela baixa os ícones encolhem um pouco, para caberem todos. */
+@media (max-height: 540px) {
+  .menu-item {
+    height: 36px;
+  }
+}
+
 .links {
   display: flex;
   flex-direction: column;
@@ -803,6 +810,45 @@ a {
 /* --- vento --- */
 
 .wind [role='status'] {
+  min-height: 1lh;
+}
+
+/* A previsão: a legenda, e depois de uma linha o que ensinou o modelo. */
+.forecast .legend-items {
+  grid-template-columns: repeat(4, 1fr);
+  margin: 10px 0 0;
+}
+
+.forecast-swatch {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: 0 auto 4px;
+  border: 1px solid var(--ink-soft);
+  border-radius: 3px;
+}
+
+.forecast-spots {
+  margin-top: 10px;
+}
+
+.forecast-basis {
+  margin: 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.forecast-basis strong {
+  display: block;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.forecast-basis .small {
+  margin-top: 6px;
+}
+
+.forecast-basis [role='status'] {
   min-height: 1lh;
 }
 

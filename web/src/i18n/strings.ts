@@ -11,6 +11,7 @@ const en = {
     wind: 'Wind',
     facts: 'Facts',
     countries: 'Countries',
+    forecast: 'Forecast',
     sources: 'Data sources',
   },
   sources: [
@@ -55,6 +56,7 @@ const en = {
   totalsBeside: 'The totals are still in the side panel.',
   totalsInPanel: 'The totals are still in the panel.',
 
+  showSpots: 'Show dots on the globe',
   legendTitle: 'Fire radiative power (FRP, MW)',
   legendNote: 'Energy at the time of detection, not size or severity.',
 
@@ -72,6 +74,22 @@ const en = {
   windDay: (time: string) => `NOAA estimate for ${time}.`,
   windLoading: 'Loading wind…',
   windUnavailable: 'Wind unavailable.',
+  windAndWeather: 'Wind and weather',
+
+  // Previsão experimental de detecções: nunca de incêndio nem de risco.
+  forecastTitle: 'Forecast (experimental)',
+  forecastChance: (day: string) => `Chance of the satellites recording detections on ${day} (UTC).`,
+  // Detecções de 2024-12-21 a 2026-12-20: 74.060.734 (DEC-044).
+  forecastBasis: ['Estimate made by a model trained on', '74 million', 'data points from 2 years of detections.'],
+  forecastInputs:
+    'It also considers the temperature, humidity, wind, rain and clouds forecast over those 2 years and for this day.',
+  forecastWeather: (when: string) => `Weather: NOAA, forecast from ${when}.`,
+  forecastSpots: 'With the forecast on, the detection dots hide from afar and come back when you zoom in.',
+  forecastNotFire: 'It does not indicate a fire or fire risk. Areas without color: less than 10%.',
+  forecastLoading: 'Loading forecast…',
+  forecastLater: "Today's forecast is out by 08:00 UTC (05:00 GMT-3).",
+  forecastNone: 'No forecast for this day.',
+  forecastUnavailable: 'Forecast unavailable.',
 
   motionTitle: 'Reduced motion is on',
   motionText:
@@ -214,6 +232,7 @@ const pt: Strings = {
     wind: 'Vento',
     facts: 'Curiosidades',
     countries: 'Países',
+    forecast: 'Previsão',
     sources: 'Fontes dos dados',
   },
   sources: [
@@ -256,6 +275,7 @@ const pt: Strings = {
   totalsBeside: 'Os totais continuam ao lado.',
   totalsInPanel: 'Os totais continuam no painel.',
 
+  showSpots: 'Mostrar pontos no globo',
   legendTitle: 'Potência radiativa (FRP, MW)',
   legendNote: 'Energia no momento da detecção, não tamanho nem gravidade.',
 
@@ -272,6 +292,21 @@ const pt: Strings = {
   windDay: (time) => `Estimativa da NOAA para ${time}.`,
   windLoading: 'Carregando vento…',
   windUnavailable: 'Vento indisponível.',
+  windAndWeather: 'Vento e clima',
+
+  forecastTitle: 'Previsão (experimental)',
+  forecastChance: (day) => `Chance de os satélites registrarem detecções em ${day} (UTC).`,
+  forecastBasis: ['Estimativa realizada por um modelo treinado com', '74 milhões', 'de dados de 2 anos de detecções.'],
+  forecastInputs:
+    'Também considera a temperatura, a umidade, o vento, a chuva e as nuvens previstos nesses 2 anos e para este dia.',
+  forecastWeather: (when) => `Clima: NOAA, previsão de ${when}.`,
+  forecastSpots:
+    'Com a previsão ligada, os pontos das detecções somem de longe e voltam quando você aproxima o globo.',
+  forecastNotFire: 'Não indica incêndio nem risco de fogo. Áreas sem cor: menos de 10%.',
+  forecastLoading: 'Carregando previsão…',
+  forecastLater: 'A previsão de hoje sai até as 08:00 UTC (05:00 GMT-3).',
+  forecastNone: 'Sem previsão para este dia.',
+  forecastUnavailable: 'Previsão indisponível.',
 
   motionTitle: 'Movimento reduzido está ativo',
   motionText:

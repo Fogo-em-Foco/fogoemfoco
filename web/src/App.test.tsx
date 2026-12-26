@@ -12,7 +12,7 @@ const { maps } = vi.hoisted(() => ({ maps: [] as FakeMap[] }))
 
 type Handler = (event: unknown) => void
 type FakeMap = {
-  layers: { id: string; type: string; minzoom?: number; paint: Record<string, unknown> }[]
+  layers: { id: string; type: string; minzoom?: number; layout?: { visibility?: string }; paint: Record<string, unknown> }[]
   emit: (type: string, event?: unknown) => void
   removed: boolean
   padding: { left: number }
@@ -23,8 +23,11 @@ type FakeMap = {
   setData: ReturnType<typeof vi.fn>
   flyTo: ReturnType<typeof vi.fn>
   markers: FakeMarkerShape[]
+  hiddenLayers: Set<string>
+  forecast: { data: ForecastData; setData: ReturnType<typeof vi.fn> } | null
   tracks: { data: TrackData; attribution: string; setData: ReturnType<typeof vi.fn> } | null
 }
+type ForecastData = { features: { properties: { color: string }; geometry: { coordinates: number[][][][] } }[] }
 type FakeMarkerShape = { position: [number, number]; element: HTMLElement }
 type TrackData = { features: { properties: { live: boolean }; geometry: { type: string; coordinates: number[] } }[] }
 
@@ -70,10 +73,13 @@ vi.mock('mapbox-gl', () => {
     }
     tracks: FakeMap['tracks'] = null
     markers: FakeMap['markers'] = []
+    forecast: FakeMap['forecast'] = null
     getSource(id: string) {
+      if (id === 'forecast') return this.forecast
       return id === 'tracks' ? this.tracks : { setData: this.setData }
     }
     removeSource(id: string) {
+      if (id === 'forecast') this.forecast = null
       if (id === 'tracks') this.tracks = null
     }
     removeLayer(id: string) {
@@ -106,11 +112,18 @@ vi.mock('mapbox-gl', () => {
       this.padding = this.interrupt ? { left: 168 } : padding
     })
     addSource(id: string, source: { data: TrackData; attribution: string }) {
+      if (id === 'forecast') this.forecast = { data: source.data as unknown as ForecastData, setData: vi.fn() }
       if (id === 'tracks') this.tracks = { ...source, setData: vi.fn() }
     }
     addLayer(layer: FakeMap['layers'][number], before?: string) {
+      if (layer.layout?.visibility === 'none') this.hiddenLayers.add(layer.id)
       const index = this.layers.findIndex(({ id }) => id === before)
       this.layers.splice(index < 0 ? this.layers.length : index, 0, layer)
+    }
+    hiddenLayers = new Set<string>()
+    setLayoutProperty(id: string, _name: string, value: string) {
+      if (value === 'none') this.hiddenLayers.add(id)
+      else this.hiddenLayers.delete(id)
     }
     setPaintProperty(id: string, name: string, value: unknown) {
       this.layers.find((layer) => layer.id === id)!.paint[name] = value
@@ -152,6 +165,8 @@ let failing = false
 let lastDetectionAt: string | null = null
 let tracksFailing = false
 let windFailing = false
+let forecastFailing = false
+let forecastDays: string[] = []
 let requests: string[]
 let features: unknown[]
 let countries: unknown = null
@@ -170,6 +185,16 @@ function respond(url: string) {
     if (windFailing) return Promise.resolve(new Response('{}', { status: 503 }))
     const time = `${decodeURIComponent(url.split('time=')[1])}:00:00Z`
     return Promise.resolve(new Response(JSON.stringify({ time, step: 0.7, wind: btoa('\x05'.repeat(2 * 360 * 181)) })))
+  }
+  if (url.includes('/api/previsao')) {
+    if (forecastFailing) return Promise.resolve(new Response('{}', { status: 503 }))
+    const date = url.split('date=')[1]
+    if (!forecastDays.includes(date)) return Promise.resolve(new Response(JSON.stringify({ date, weatherRun: null, bands: null })))
+    // Dois hexágonos na primeira faixa e um na última, como diferenças para o canto anterior.
+    const hexagon = [10_000, 5_000, 200, 100, 0, 200, -200, 100, -200, -100, 0, -200]
+    const next = [1_200, -100, ...hexagon.slice(2)]
+    const run = `${new Date(Date.parse(date) - 86_400_000).toISOString().slice(0, 10)}T18:00:00Z`
+    return Promise.resolve(new Response(JSON.stringify({ date, weatherRun: run, bands: [[...hexagon, ...next], [], [], hexagon] })))
   }
   const body = url.includes('/api/config')
     ? { mapboxToken: 'pk.test' }
@@ -205,7 +230,7 @@ async function show(id: string) {
 }
 
 /** Liga ou desliga uma camada pelo painel dela. */
-async function toggle(id: 'satellites' | 'wind') {
+async function toggle(id: 'satellites' | 'wind' | 'forecast') {
   await show(id)
   await click('.panel .switch')
 }
@@ -235,6 +260,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date(NOW))
   failing = false
   windFailing = false
+  forecastFailing = false
+  forecastDays = []
   tracksFailing = false
   lastDetectionAt = null
   countries = null
@@ -334,6 +361,7 @@ test('the Earth images cover the map colors but not roads, borders, names or det
     'road-simple',
     'admin-0-boundary',
     'country-label',
+    'credits',
     'hotspots-glow',
     'hotspots-core',
   ])
@@ -1068,6 +1096,162 @@ test('with reduced motion the wind stays off and each try shows how to turn the 
   expect(document.querySelector('.motion-notice')).toBeNull()
 })
 
+const forecastText = () => document.querySelector('.forecast [role="status"]')?.textContent
+const forecastRequests = () => requests.filter((url) => url.includes('/api/previsao'))
+
+test('the forecast starts off, then draws its hexagons under everything else, and leaves nothing behind', async () => {
+  vi.setSystemTime(new Date('2026-12-26T12:00:00Z'))
+  forecastDays = ['2026-12-26']
+  await openWithGlobe('/pt/')
+  await show('forecast')
+  expect(forecastRequests()).toHaveLength(0)
+  expect(document.querySelector('.forecast')?.textContent).toContain('Chance de os satélites registrarem detecções em 26/12 (UTC).')
+  expect(document.querySelector('.forecast')?.textContent).toContain('Não indica incêndio nem risco de fogo.')
+
+  await click('.panel .switch')
+  expect(forecastText()).toBe('Clima: NOAA, previsão de 25/12, 18:00 UTC.')
+  const [low, , , high] = maps[0].forecast!.data.features
+  expect(low.geometry.coordinates).toHaveLength(2)
+  expect(low.geometry.coordinates[0][0]).toEqual([[10, 5], [10.2, 5.1], [10.2, 5.3], [10, 5.4], [9.8, 5.3], [9.8, 5.1], [10, 5]])
+  expect(low.geometry.coordinates[1][0][0]).toEqual([11, 5])
+  expect(high.properties.color).toBe('#f3eaff')
+  const order = () => maps[0].layers.map(({ id }) => id)
+  expect(order().indexOf('forecast')).toBeLessThan(order().indexOf('country-label'))
+  expect(order().indexOf('forecast')).toBeLessThan(order().indexOf('hotspots-glow'))
+  // O vento, ligado depois, fica por cima.
+  await toggle('wind')
+  expect(order().indexOf('forecast')).toBeLessThan(order().indexOf('wind'))
+
+  await toggle('forecast')
+  expect(maps[0].forecast).toBeNull()
+  expect(order()).not.toContain('forecast')
+  await click('.panel .switch')
+  expect(forecastRequests()).toHaveLength(1)
+})
+
+test('with the forecast on, the detections hide from afar and cannot be chosen there', async () => {
+  vi.setSystemTime(new Date('2026-12-25T12:00:00Z'))
+  forecastDays = ['2026-12-25']
+  features = [spot]
+  await openWithGlobe('/pt/')
+  const paint = () => maps[0].layers.find(({ id }) => id === 'hotspots-core')!.paint['circle-opacity']
+  const choose = () => act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  expect(paint()).toBe(0.88)
+  await toggle('forecast')
+  expect(paint()).toEqual(['interpolate', ['linear'], ['zoom'], 2.8, 0, 3.8, 0.88])
+  await choose()
+  maps[0].zoom = 2.9
+  await choose()
+  expect(document.querySelector('.detail')).toBeNull()
+  // De perto, o clique volta.
+  maps[0].zoom = 4
+  await choose()
+  expect(document.querySelector('.detail')).not.toBeNull()
+  await click('.panel .switch')
+  expect(paint()).toBe(0.88)
+})
+
+test('the dots can be turned off, alone: the total stays, the open details close, the forecast stops mentioning them', async () => {
+  features = [spot]
+  await openWithGlobe('/pt/')
+  expect(maps[0].hiddenLayers.size).toBe(0)
+  await act(async () => maps[0].emit('click', { features: [{ id: 0, properties: spot.properties }] }))
+  expect(document.querySelector('.detail')).not.toBeNull()
+  await show('forecast')
+  const note = 'Com a previsão ligada, os pontos das detecções somem de longe'
+  expect(text('.panel')).toContain(note)
+  expect(text('.forecast-basis')).toContain('Estimativa realizada por um modelo treinado com 74 milhões de dados de 2 anos de detecções.')
+
+  await show('day')
+  await click('.panel .switch')
+  expect([...maps[0].hiddenLayers]).toEqual(['hotspots-glow', 'hotspots-core'])
+  expect(document.querySelector('.detail')).toBeNull()
+  expect(text('.status-total')).toContain('1')
+  expect(document.querySelectorAll('.menu-active')).toHaveLength(0)
+  await show('forecast')
+  expect(text('.panel')).not.toContain(note)
+
+  await show('day')
+  await click('.panel .switch')
+  expect(maps[0].hiddenLayers.size).toBe(0)
+})
+
+test('dots turned off before the globe is ready never appear', async () => {
+  await open('/pt/')
+  await click('.panel .switch')
+  await act(async () => maps[0].emit('style.load'))
+  expect([...maps[0].hiddenLayers]).toEqual(['hotspots-glow', 'hotspots-core'])
+  await act(async () => maps[0].emit('load'))
+  expect(maps[0].hiddenLayers.size).toBe(2)
+})
+
+test('a day without a forecast keeps the detections in sight', async () => {
+  vi.setSystemTime(new Date('2026-12-26T09:00:00Z'))
+  await openWithGlobe('/pt/')
+  await toggle('forecast')
+  expect(maps[0].layers.find(({ id }) => id === 'hotspots-core')!.paint['circle-opacity']).toBe(0.88)
+})
+
+test('before 08:00 UTC the forecast of today is still to come, and it appears by itself', async () => {
+  vi.setSystemTime(new Date('2026-12-26T06:59:00Z'))
+  await openWithGlobe('/pt/')
+  await toggle('forecast')
+  expect(forecastText()).toBe('A previsão de hoje sai até as 08:00 UTC (05:00 GMT-3).')
+  expect(maps[0].forecast).toBeNull()
+  forecastDays = ['2026-12-26']
+  await act(async () => vi.advanceTimersByTimeAsync(2 * 60_000))
+  await settle()
+  expect(forecastText()).toContain('Clima: NOAA')
+  expect(maps[0].forecast).not.toBeNull()
+})
+
+test('a forecast that comes out late appears in an open page, and is not asked again', async () => {
+  vi.setSystemTime(new Date('2026-12-26T08:00:10Z'))
+  await openWithGlobe('/pt/')
+  await toggle('forecast')
+  expect(forecastText()).toBe('Sem previsão para este dia.')
+  forecastDays = ['2026-12-26']
+  await act(async () => vi.advanceTimersByTimeAsync(61 * 60_000))
+  await settle()
+  expect(maps[0].forecast).not.toBeNull()
+  const asked = forecastRequests().length
+  await act(async () => vi.advanceTimersByTimeAsync(3 * 60 * 60_000))
+  await settle()
+  expect(forecastRequests()).toHaveLength(asked)
+  expect(maps[0].forecast).not.toBeNull()
+})
+
+test('a day without a forecast, late or past, says so, and a failure says something else', async () => {
+  vi.setSystemTime(new Date('2026-12-26T09:00:00Z'))
+  await openWithGlobe('/en/')
+  await toggle('forecast')
+  expect(forecastText()).toBe('No forecast for this day.')
+  forecastDays = ['2026-12-25']
+  await act(async () => navigate('/en/25122026'))
+  await settle()
+  expect(forecastText()).toBe('Weather: NOAA, forecast from 24 Dec, 18:00 UTC.')
+  forecastFailing = true
+  await act(async () => navigate('/en/24122026'))
+  await settle()
+  expect(forecastText()).toBe('Forecast unavailable. Try again')
+  expect(maps[0].forecast).toBeNull()
+  forecastFailing = false
+  await click('.forecast .link-button')
+  expect(forecastText()).toBe('No forecast for this day.')
+})
+
+test('at midnight the forecast of the day before leaves the globe', async () => {
+  vi.setSystemTime(new Date('2026-12-26T23:59:30Z'))
+  forecastDays = ['2026-12-26']
+  await openWithGlobe('/pt/')
+  await toggle('forecast')
+  expect(maps[0].forecast).not.toBeNull()
+  await act(async () => vi.advanceTimersByTimeAsync(60_000))
+  await settle()
+  expect(maps[0].forecast).toBeNull()
+  expect(forecastText()).toBe('A previsão de hoje sai até as 08:00 UTC (05:00 GMT-3).')
+})
+
 test('the countries panel lists the ranking and survives a change of language and day', async () => {
   features = Array.from({ length: 10 }, () => spot)
   countries = {
@@ -1179,6 +1363,7 @@ test('one panel at a time: the icon opens it, closes it and shows which layers a
     'Detecções do dia',
     'Satélites',
     'Vento',
+    'Previsão',
     'Curiosidades',
     'Países',
     'Fontes dos dados',
@@ -1193,7 +1378,7 @@ test('one panel at a time: the icon opens it, closes it and shows which layers a
   expect(openPanel()).toBeNull()
   expect(document.querySelector('.card')).toBeNull()
   expect(maps[0].tracks).not.toBeNull()
-  expect([...document.querySelectorAll<HTMLElement>('.menu-active')].map((icon) => icon.dataset.panel)).toEqual(['satellites'])
+  expect([...document.querySelectorAll<HTMLElement>('.menu-active')].map((icon) => icon.dataset.panel)).toEqual(['day', 'satellites'])
 })
 
 test('failed or old data says so with any panel open, or none', async () => {
@@ -1231,21 +1416,21 @@ test('Esc closes the panel and gives the focus back to its icon', async () => {
   expect(document.activeElement).toBe(document.querySelector('.menu [data-panel="satellites"]'))
 })
 
-test('the theme starts dark, changes with one click and is remembered, without a new map', async () => {
+test('the theme starts light, changes with one click and is remembered, without a new map', async () => {
   localStorage.clear()
   applySavedTheme()
   await open('/pt/')
-  expect(document.documentElement.dataset.theme).toBe('dark')
-  expect(label('.theme-button')).toBe('Tema claro')
-  await click('.theme-button')
   expect(document.documentElement.dataset.theme).toBe('light')
   expect(label('.theme-button')).toBe('Tema escuro')
+  await click('.theme-button')
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(label('.theme-button')).toBe('Tema claro')
   expect(maps).toHaveLength(1)
 
   // Na próxima visita, a escolha volta.
   document.documentElement.dataset.theme = ''
   applySavedTheme()
-  expect(document.documentElement.dataset.theme).toBe('light')
+  expect(document.documentElement.dataset.theme).toBe('dark')
   localStorage.clear()
 })
 
@@ -1282,8 +1467,8 @@ test('with storage blocked, the theme button still matches the page when it moun
   await click('.theme-button')
   await show('day')
   await show('sources')
-  expect(document.documentElement.dataset.theme).toBe('light')
-  expect(label('.theme-button')).toBe('Tema escuro')
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(label('.theme-button')).toBe('Tema claro')
 })
 
 test('the site name stays in place at the top while the panels change', async () => {

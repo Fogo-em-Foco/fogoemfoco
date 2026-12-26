@@ -2,6 +2,7 @@ import type { Map as MapboxMap } from 'mapbox-gl'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { fetchMapboxToken } from '../data/api'
 import type { Hotspot } from '../data/types'
+import type { Forecast } from '../data/forecast'
 import type { TracksView } from '../data/useTracks'
 import type { WindField } from '../data/wind'
 import type { Language } from '../i18n/strings'
@@ -22,8 +23,10 @@ function hasWebGl2(): boolean {
 export function useGlobe(
   containerRef: RefObject<HTMLDivElement | null>,
   hotspots: Hotspot[] | null,
+  spotsOn: boolean,
   tracks: TracksView | null,
   wind: WindField | null,
+  forecast: Forecast | null,
   language: Language,
   coveredLeft: number,
   onSelect: (spot: Hotspot) => void,
@@ -33,6 +36,7 @@ export function useGlobe(
   // O mapa lê os valores mais recentes ao terminar de carregar, mesmo que cheguem antes dele.
   const hotspotsRef = useRef<Hotspot[]>(NO_HOTSPOTS)
   const languageRef = useRef(language)
+  const spotsOnRef = useRef(spotsOn)
   const coveredLeftRef = useRef(coveredLeft)
   const moduleRef = useRef<typeof import('./globe') | null>(null)
 
@@ -69,6 +73,7 @@ export function useGlobe(
           token,
           language: languageRef.current,
           getHotspots: () => hotspotsRef.current,
+          getSpotsOn: () => spotsOnRef.current,
           coveredLeft: coveredLeftRef.current,
           onSelect,
           onReady: () => {
@@ -114,6 +119,11 @@ export function useGlobe(
     if (mapRef.current) moduleRef.current?.setCoveredLeft(mapRef.current, coveredLeft)
   }, [coveredLeft])
 
+  useEffect(() => {
+    spotsOnRef.current = spotsOn
+    if (status === 'ready' && mapRef.current) moduleRef.current?.showSpots(mapRef.current, spotsOn)
+  }, [spotsOn, status])
+
   // Só com o globo pronto: a camada entra atrás dos pontos, que precisam existir.
   useEffect(() => {
     if (status === 'ready' && mapRef.current) moduleRef.current?.showTracks(mapRef.current, tracks)
@@ -122,6 +132,10 @@ export function useGlobe(
   useEffect(() => {
     if (status === 'ready' && mapRef.current) moduleRef.current?.showWind(mapRef.current, wind)
   }, [wind, status])
+
+  useEffect(() => {
+    if (status === 'ready' && mapRef.current) moduleRef.current?.showForecast(mapRef.current, forecast)
+  }, [forecast, status])
 
   const showDefaultView = useCallback(() => {
     if (mapRef.current) moduleRef.current?.flyToDefaultView(mapRef.current)
