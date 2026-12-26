@@ -14,6 +14,15 @@ export function Wind({ on, onToggle, state, onRetry }: WindProps) {
         <Switch on={on} label={t.windTitle} onToggle={onToggle} />
       </PanelHeader>
       <p className="small">{t.windNote}</p>
+      <div className="wind-legend">
+        <p>{t.windSpeed}</p>
+        <div className="wind-scale" aria-hidden="true" />
+        <div className="wind-limits">
+          <span>{t.windSpeedFrom}</span>
+          <span>{t.windSpeedTo}</span>
+        </div>
+        <p className="small">{t.windNoColor}</p>
+      </div>
       <p className="small" role="status">
         {state.status === 'loading' && t.windLoading}
         {state.status === 'error' && (

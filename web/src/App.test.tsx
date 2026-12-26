@@ -13,6 +13,7 @@ const { maps } = vi.hoisted(() => ({ maps: [] as FakeMap[] }))
 
 type Handler = (event: unknown) => void
 type FakeMap = {
+  updateImage: ReturnType<typeof vi.fn>
   layers: { id: string; type: string; minzoom?: number; layout?: { visibility?: string }; paint: Record<string, unknown> }[]
   emit: (type: string, event?: unknown) => void
   removed: boolean
@@ -45,6 +46,7 @@ vi.mock('mapbox-gl', () => {
       { id: 'country-label', type: 'symbol', paint: {} },
     ]
     setData = vi.fn()
+    updateImage = vi.fn()
     flyTo = vi.fn()
     padding = { left: 0 }
     zoom = 1.6
@@ -77,11 +79,15 @@ vi.mock('mapbox-gl', () => {
     forecast: FakeMap['forecast'] = null
     getSource(id: string) {
       if (id === 'forecast') return this.forecast
+      if (id === 'wind-speed') return { updateImage: this.updateImage }
       return id === 'tracks' ? this.tracks : { setData: this.setData }
     }
     removeSource(id: string) {
       if (id === 'forecast') this.forecast = null
       if (id === 'tracks') this.tracks = null
+    }
+    getLayer(id: string) {
+      return this.layers.find((layer) => layer.id === id)
     }
     removeLayer(id: string) {
       this.layers = this.layers.filter((layer) => layer.id !== id)
@@ -274,7 +280,12 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn((url: string) => respond(String(url))))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ getExtension: () => null } as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    getExtension: () => null,
+    createImageData: (width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+    putImageData() {},
+  } as never)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,')
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   maps.length = 0
   requests = []
@@ -927,6 +938,7 @@ test('wind starts off, sits below names and detections, and follows the hour wit
   expect(windHours()).toEqual([])
   await show('wind')
   expect(windText()).toBe('')
+  expect(text('.wind-legend')).toBe('Velocidade do vento15 km/h50 km/h ou maisSem cor: vento abaixo de 15 km/h.')
   await toggle('wind')
   expect(windHours()).toEqual(['2026-12-23T17'])
   expect(windText()).toBe('Previsão da NOAA para 17:00 UTC.')
@@ -934,6 +946,9 @@ test('wind starts off, sits below names and detections, and follows the hour wit
   expect(ids.indexOf('wind')).toBeLessThan(ids.indexOf('country-label'))
   expect(ids.indexOf('wind')).toBeLessThan(ids.indexOf('hotspots-glow'))
   expect(ids).toContain('wind-credit')
+  // O fundo de cor fica embaixo das fronteiras; as linhas, em cima.
+  expect(ids).toContain('wind-speed')
+  expect(ids.indexOf('wind-speed')).toBeLessThan(ids.indexOf('admin-0-boundary'))
 
   const layer = windLayer()
   await act(async () => vi.advanceTimersByTimeAsync(2 * 60_000))
@@ -943,12 +958,13 @@ test('wind starts off, sits below names and detections, and follows the hour wit
   // A mesma camada, com o vento novo: nada pisca.
   expect(windLayer()).toBe(layer)
   expect(layer!.field.time).toBe('2026-12-23T18:00:00Z')
+  expect(maps[0].updateImage).toHaveBeenCalledTimes(1)
 
   await click('.languages a[lang="en"]')
   expect(windText()).toBe('NOAA forecast for 18:00 UTC.')
   await toggle('wind')
   expect(windLayer()).toBeUndefined()
-  expect(maps[0].layers.some(({ id }) => id === 'wind-credit')).toBe(false)
+  expect(maps[0].layers.some(({ id }) => id.startsWith('wind-'))).toBe(false)
   expect(windText()).toBe('')
   expect(maps).toHaveLength(1)
 })

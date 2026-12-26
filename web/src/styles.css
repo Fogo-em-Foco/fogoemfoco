@@ -813,6 +813,26 @@ a {
   min-height: 1lh;
 }
 
+.wind-legend {
+  margin-top: 12px;
+  font-size: 12px;
+}
+
+/* As cores de speedColor em map/wind.ts, como ficam sobre o mar escuro do globo. */
+.wind-scale {
+  height: 10px;
+  margin: 6px 0 4px;
+  background: linear-gradient(to right, #08142d, #07213d 28.6%, #053e43 64.3%, #036435);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.wind-limits {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
 /* A previsão: a legenda, e depois de uma linha o que ensinou o modelo. */
 .forecast-days {
   display: flex;
