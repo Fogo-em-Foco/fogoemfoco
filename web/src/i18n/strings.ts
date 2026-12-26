@@ -78,6 +78,9 @@ const en = {
 
   // Previsão experimental de detecções: nunca de incêndio nem de risco.
   forecastTitle: 'Forecast (experimental)',
+  forecastDays: 'Forecast day',
+  forecastTomorrow: (day: string) => `Tomorrow, ${day}`,
+  forecastChanceTomorrow: (day: string) => `Chance of the satellites recording detections tomorrow, ${day} (UTC).`,
   forecastChance: (day: string) => `Chance of the satellites recording detections on ${day} (UTC).`,
   // Detecções de 2024-12-21 a 2026-12-20: 74.060.734 (DEC-044).
   forecastBasis: ['Estimate made by a model trained on', '74 million', 'data points from 2 years of detections.'],
@@ -87,7 +90,7 @@ const en = {
   forecastSpots: 'With the forecast on, the detection dots hide from afar and come back when you zoom in.',
   forecastNotFire: 'It does not indicate a fire or fire risk. Areas without color: less than 10%.',
   forecastLoading: 'Loading forecast…',
-  forecastLater: "Today's forecast is out by 08:00 UTC (05:00 GMT-3).",
+  forecastLater: 'The forecast for this day is out by 08:00 UTC (05:00 GMT-3).',
   forecastNone: 'No forecast for this day.',
   forecastUnavailable: 'Forecast unavailable.',
 
@@ -295,6 +298,9 @@ const pt: Strings = {
   windAndWeather: 'Vento e clima',
 
   forecastTitle: 'Previsão (experimental)',
+  forecastDays: 'Dia da previsão',
+  forecastTomorrow: (day) => `Amanhã, ${day}`,
+  forecastChanceTomorrow: (day) => `Chance de os satélites registrarem detecções amanhã, ${day} (UTC).`,
   forecastChance: (day) => `Chance de os satélites registrarem detecções em ${day} (UTC).`,
   forecastBasis: ['Estimativa realizada por um modelo treinado com', '74 milhões', 'de dados de 2 anos de detecções.'],
   forecastInputs:
@@ -304,7 +310,7 @@ const pt: Strings = {
     'Com a previsão ligada, os pontos das detecções somem de longe e voltam quando você aproxima o globo.',
   forecastNotFire: 'Não indica incêndio nem risco de fogo. Áreas sem cor: menos de 10%.',
   forecastLoading: 'Carregando previsão…',
-  forecastLater: 'A previsão de hoje sai até as 08:00 UTC (05:00 GMT-3).',
+  forecastLater: 'A previsão deste dia sai até as 08:00 UTC (05:00 GMT-3).',
   forecastNone: 'Sem previsão para este dia.',
   forecastUnavailable: 'Previsão indisponível.',
 

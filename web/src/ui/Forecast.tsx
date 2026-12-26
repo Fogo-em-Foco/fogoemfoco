@@ -1,4 +1,5 @@
-import { FORECAST_BANDS, FORECAST_OUT_BY_HOUR } from '../data/forecast'
+import { shiftDay } from '../data/day'
+import { DAYS_AHEAD, FORECAST_BANDS, FORECAST_OUT_BY_HOUR } from '../data/forecast'
 import type { ForecastState } from '../data/useForecast'
 import { useMinute } from '../data/useToday'
 import { useLanguage } from '../i18n/language'
@@ -11,6 +12,9 @@ export type ForecastProps = {
   isToday: boolean
   on: boolean
   onToggle: () => void
+  /** Quantos dias depois do dia da página. */
+  ahead: number
+  onAhead: (ahead: number) => void
   state: ForecastState
   onRetry: () => void
   /** Com os pontos desligados, não há o que explicar sobre eles. */
@@ -18,15 +22,28 @@ export type ForecastProps = {
 }
 
 /** A previsão experimental. Nunca apresentada como detecção, incêndio ou risco. */
-export function Forecast({ day, isToday, on, onToggle, state, onRetry, spotsOn }: ForecastProps) {
+export function Forecast({ day, isToday, on, onToggle, ahead, onAhead, state, onRetry, spotsOn }: ForecastProps) {
   const { t, format } = useLanguage()
   const stillToCome = new Date(useMinute()).getUTCHours() < FORECAST_OUT_BY_HOUR
+  // "Amanhã" só faz sentido na página de hoje.
+  const label = (days: number) => {
+    const date = format.shortDay(shiftDay(day, days))
+    return isToday && days === 1 ? t.forecastTomorrow(date) : date
+  }
+  const chance = isToday && ahead === 1 ? t.forecastChanceTomorrow : t.forecastChance
   return (
     <section className="forecast">
       <PanelHeader title={t.forecastTitle}>
         <Switch on={on} label={t.forecastTitle} onToggle={onToggle} />
       </PanelHeader>
-      <p className="small">{t.forecastChance(format.shortDay(day))}</p>
+      <div className="forecast-days" role="group" aria-label={t.forecastDays}>
+        {DAYS_AHEAD.map((days) => (
+          <button key={days} type="button" aria-pressed={days === ahead} onClick={() => onAhead(days)}>
+            {label(days)}
+          </button>
+        ))}
+      </div>
+      <p className="small">{chance(format.shortDay(shiftDay(day, ahead)))}</p>
       <ul className="legend-items forecast-legend">
         {FORECAST_BANDS.map(({ label, color }) => (
           <li key={label}>

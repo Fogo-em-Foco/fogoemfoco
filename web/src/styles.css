@@ -814,6 +814,34 @@ a {
 }
 
 /* A previsão: a legenda, e depois de uma linha o que ensinou o modelo. */
+.forecast-days {
+  display: flex;
+  gap: 2px;
+  margin: 10px 0;
+  padding: 3px;
+  background: var(--chosen);
+  border-radius: 8px;
+}
+
+.forecast-days button {
+  flex: 1 1 auto;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-soft);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.forecast-days button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(18, 18, 22, 0.18);
+}
+
 .forecast .legend-items {
   grid-template-columns: repeat(4, 1fr);
   margin: 10px 0 0;

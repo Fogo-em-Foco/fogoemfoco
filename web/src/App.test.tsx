@@ -3,6 +3,7 @@ import { act, Fragment, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import App from './App'
+import { daysBetween, shiftDay } from './data/day'
 import { LanguageProvider } from './i18n/LanguageProvider'
 import { navigate } from './navigation'
 import { applySavedTheme } from './ui/theme'
@@ -166,7 +167,8 @@ let lastDetectionAt: string | null = null
 let tracksFailing = false
 let windFailing = false
 let forecastFailing = false
-let forecastDays: string[] = []
+// O último dia de dados de cada execução do job: cada uma prevê de dois a quatro dias depois dele.
+let forecastRuns: string[] = []
 let requests: string[]
 let features: unknown[]
 let countries: unknown = null
@@ -188,13 +190,16 @@ function respond(url: string) {
   }
   if (url.includes('/api/previsao')) {
     if (forecastFailing) return Promise.resolve(new Response('{}', { status: 503 }))
-    const date = url.split('date=')[1]
-    if (!forecastDays.includes(date)) return Promise.resolve(new Response(JSON.stringify({ date, weatherRun: null, bands: null })))
+    const asked = new URL(url, 'http://localhost').searchParams
+    const page = asked.get('date')!
+    const date = shiftDay(page, Number(asked.get('ahead')))
+    // Como na API: a mais nova que já existia no dia da página e alcança o dia pedido.
+    const run = forecastRuns.filter((last) => last < page && daysBetween(last, date) <= 4).sort().at(-1)
+    if (!run) return Promise.resolve(new Response(JSON.stringify({ date, weatherRun: null, bands: null })))
     // Dois hexágonos na primeira faixa e um na última, como diferenças para o canto anterior.
     const hexagon = [10_000, 5_000, 200, 100, 0, 200, -200, 100, -200, -100, 0, -200]
     const next = [1_200, -100, ...hexagon.slice(2)]
-    const run = `${new Date(Date.parse(date) - 86_400_000).toISOString().slice(0, 10)}T18:00:00Z`
-    return Promise.resolve(new Response(JSON.stringify({ date, weatherRun: run, bands: [[...hexagon, ...next], [], [], hexagon] })))
+    return Promise.resolve(new Response(JSON.stringify({ date, weatherRun: `${run}T18:00:00Z`, bands: [[...hexagon, ...next], [], [], hexagon] })))
   }
   const body = url.includes('/api/config')
     ? { mapboxToken: 'pk.test' }
@@ -261,7 +266,7 @@ beforeEach(() => {
   failing = false
   windFailing = false
   forecastFailing = false
-  forecastDays = []
+  forecastRuns = []
   tracksFailing = false
   lastDetectionAt = null
   countries = null
@@ -1101,11 +1106,11 @@ const forecastRequests = () => requests.filter((url) => url.includes('/api/previ
 
 test('the forecast starts off, then draws its hexagons under everything else, and leaves nothing behind', async () => {
   vi.setSystemTime(new Date('2026-12-26T12:00:00Z'))
-  forecastDays = ['2026-12-26']
+  forecastRuns = ['2026-12-25']
   await openWithGlobe('/pt/')
   await show('forecast')
   expect(forecastRequests()).toHaveLength(0)
-  expect(document.querySelector('.forecast')?.textContent).toContain('Chance de os satélites registrarem detecções em 26/12 (UTC).')
+  expect(document.querySelector('.forecast')?.textContent).toContain('Chance de os satélites registrarem detecções amanhã, 27/12 (UTC).')
   expect(document.querySelector('.forecast')?.textContent).toContain('Não indica incêndio nem risco de fogo.')
 
   await click('.panel .switch')
@@ -1131,7 +1136,7 @@ test('the forecast starts off, then draws its hexagons under everything else, an
 
 test('with the forecast on, the detections hide from afar and cannot be chosen there', async () => {
   vi.setSystemTime(new Date('2026-12-25T12:00:00Z'))
-  forecastDays = ['2026-12-25']
+  forecastRuns = ['2026-12-24']
   features = [spot]
   await openWithGlobe('/pt/')
   const paint = () => maps[0].layers.find(({ id }) => id === 'hotspots-core')!.paint['circle-opacity']
@@ -1192,28 +1197,64 @@ test('a day without a forecast keeps the detections in sight', async () => {
   expect(maps[0].layers.find(({ id }) => id === 'hotspots-core')!.paint['circle-opacity']).toBe(0.88)
 })
 
-test('before 08:00 UTC the forecast of today is still to come, and it appears by itself', async () => {
-  vi.setSystemTime(new Date('2026-12-26T06:59:00Z'))
-  await openWithGlobe('/pt/')
-  await toggle('forecast')
-  expect(forecastText()).toBe('A previsão de hoje sai até as 08:00 UTC (05:00 GMT-3).')
-  expect(maps[0].forecast).toBeNull()
-  forecastDays = ['2026-12-26']
-  await act(async () => vi.advanceTimersByTimeAsync(2 * 60_000))
+const dayButtons = () => [...document.querySelectorAll<HTMLElement>('.forecast-days button')]
+const chosenDay = () => dayButtons().filter((button) => button.getAttribute('aria-pressed') === 'true').map((button) => button.textContent)
+const chooseDay = async (index: number) => {
+  await act(async () => dayButtons()[index].click())
   await settle()
-  expect(forecastText()).toContain('Clima: NOAA')
+}
+
+test('the forecast starts with tomorrow and changes to the next two days', async () => {
+  vi.setSystemTime(new Date('2026-12-26T12:00:00Z'))
+  forecastRuns = ['2026-12-24', '2026-12-25']
+  await openWithGlobe('/en/')
+  await toggle('forecast')
+  expect(dayButtons().map((button) => button.textContent)).toEqual(['Tomorrow, 27 Dec', '28 Dec', '29 Dec'])
+  expect(chosenDay()).toEqual(['Tomorrow, 27 Dec'])
+  expect(text('.forecast')).toContain('Chance of the satellites recording detections tomorrow, 27 Dec (UTC).')
+  await chooseDay(2)
+  expect(chosenDay()).toEqual(['29 Dec'])
+  expect(text('.forecast')).toContain('Chance of the satellites recording detections on 29 Dec (UTC).')
+  expect(forecastRequests().map((url) => url.split('?')[1])).toEqual(['date=2026-12-26&ahead=1', 'date=2026-12-26&ahead=3'])
   expect(maps[0].forecast).not.toBeNull()
+  // Voltar a um dia já visto não pede de novo.
+  await chooseDay(0)
+  expect(forecastRequests()).toHaveLength(2)
+
+  // Em um dia passado, os três dias depois dele, sem "amanhã".
+  await act(async () => navigate('/en/25122026'))
+  await settle()
+  expect(dayButtons().map((button) => button.textContent)).toEqual(['26 Dec', '27 Dec', '28 Dec'])
+  expect(forecastText()).toBe('Weather: NOAA, forecast from 24 Dec, 18:00 UTC.')
 })
 
-test('a forecast that comes out late appears in an open page, and is not asked again', async () => {
-  vi.setSystemTime(new Date('2026-12-26T08:00:10Z'))
+test('changing the day never leaves the hexagons of the other one, not even when it fails', async () => {
+  vi.setSystemTime(new Date('2026-12-26T12:00:00Z'))
+  forecastRuns = ['2026-12-25']
   await openWithGlobe('/pt/')
   await toggle('forecast')
-  expect(forecastText()).toBe('Sem previsão para este dia.')
-  forecastDays = ['2026-12-26']
-  await act(async () => vi.advanceTimersByTimeAsync(61 * 60_000))
-  await settle()
   expect(maps[0].forecast).not.toBeNull()
+  forecastFailing = true
+  await chooseDay(1)
+  expect(maps[0].forecast).toBeNull()
+  expect(forecastText()).toBe('Previsão indisponível. Tentar de novo')
+})
+
+test('before 08:00 UTC two days use the forecast of the morning before, and the new one appears by itself', async () => {
+  vi.setSystemTime(new Date('2026-12-26T06:59:00Z'))
+  forecastRuns = ['2026-12-24']
+  await openWithGlobe('/pt/')
+  await toggle('forecast')
+  expect(forecastText()).toBe('Clima: NOAA, previsão de 24/12, 18:00 UTC.')
+  await chooseDay(2)
+  expect(forecastText()).toBe('A previsão deste dia sai até as 08:00 UTC (05:00 GMT-3).')
+  expect(maps[0].forecast).toBeNull()
+  await chooseDay(0)
+  forecastRuns = ['2026-12-24', '2026-12-25']
+  await act(async () => vi.advanceTimersByTimeAsync(2 * 60_000))
+  await settle()
+  expect(forecastText()).toBe('Clima: NOAA, previsão de 25/12, 18:00 UTC.')
+  // A mais nova não muda: nas horas seguintes, ela não é pedida de novo.
   const asked = forecastRequests().length
   await act(async () => vi.advanceTimersByTimeAsync(3 * 60 * 60_000))
   await settle()
@@ -1226,7 +1267,7 @@ test('a day without a forecast, late or past, says so, and a failure says someth
   await openWithGlobe('/en/')
   await toggle('forecast')
   expect(forecastText()).toBe('No forecast for this day.')
-  forecastDays = ['2026-12-25']
+  forecastRuns = ['2026-12-24']
   await act(async () => navigate('/en/25122026'))
   await settle()
   expect(forecastText()).toBe('Weather: NOAA, forecast from 24 Dec, 18:00 UTC.')
@@ -1240,16 +1281,17 @@ test('a day without a forecast, late or past, says so, and a failure says someth
   expect(forecastText()).toBe('No forecast for this day.')
 })
 
-test('at midnight the forecast of the day before leaves the globe', async () => {
+test('at midnight the page moves on to the next day', async () => {
   vi.setSystemTime(new Date('2026-12-26T23:59:30Z'))
-  forecastDays = ['2026-12-26']
+  forecastRuns = ['2026-12-25']
   await openWithGlobe('/pt/')
   await toggle('forecast')
-  expect(maps[0].forecast).not.toBeNull()
+  expect(chosenDay()).toEqual(['Amanhã, 27/12'])
   await act(async () => vi.advanceTimersByTimeAsync(60_000))
   await settle()
-  expect(maps[0].forecast).toBeNull()
-  expect(forecastText()).toBe('A previsão de hoje sai até as 08:00 UTC (05:00 GMT-3).')
+  expect(chosenDay()).toEqual(['Amanhã, 28/12'])
+  expect(forecastRequests().at(-1)).toContain('date=2026-12-27&ahead=1')
+  expect(forecastText()).toBe('Clima: NOAA, previsão de 25/12, 18:00 UTC.')
 })
 
 test('the countries panel lists the ranking and survives a change of language and day', async () => {
