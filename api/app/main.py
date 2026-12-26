@@ -423,10 +423,10 @@ class SiteFiles(StaticFiles):
         language = host_language(Headers(scope=scope))
         if SHARED_DAY.fullmatch(path):
             return RedirectResponse(f"/{language or 'en'}/{path}")
-        # Página no idioma do outro endereço, como um link antigo em inglês: vai para lá, no mesmo dia.
+        # O endereço manda: /en no endereço em português abre o mesmo dia em português, e o contrário.
         page = LANGUAGE_PAGE.fullmatch(path)
         if page and language and page[1] != language:
-            return RedirectResponse(f"https://{SITE_HOSTS[page[1]]}/{page[1]}{page[2] or '/'}")
+            return RedirectResponse(f"/{language}{page[2] or '/'}")
         return await super().get_response(path, scope)
 
     def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:
