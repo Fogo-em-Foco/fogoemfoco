@@ -867,12 +867,12 @@ a {
 }
 
 .forecast-basis strong {
-  display: block;
-  font-size: 22px;
-  line-height: 1.2;
+  font-size: 13px;
+  color: var(--ink);
+  white-space: nowrap;
 }
 
-.forecast-basis .small {
+.forecast-basis .small + .small {
   margin-top: 6px;
 }
 

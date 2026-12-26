@@ -1110,7 +1110,7 @@ test('the forecast starts off, then draws its hexagons under everything else, an
   await openWithGlobe('/pt/')
   await show('forecast')
   expect(forecastRequests()).toHaveLength(0)
-  expect(document.querySelector('.forecast')?.textContent).toContain('Chance de os satélites registrarem detecções amanhã, 27/12 (UTC).')
+  expect(document.querySelector('.forecast')?.textContent).toContain('Chance de os satélites detectarem calor amanhã, 27/12 (UTC).')
   expect(document.querySelector('.forecast')?.textContent).toContain('Não indica incêndio nem risco de fogo.')
 
   await click('.panel .switch')
@@ -1165,7 +1165,7 @@ test('the dots can be turned off, alone: the total stays, the open details close
   await show('forecast')
   const note = 'Com a previsão ligada, os pontos das detecções somem de longe'
   expect(text('.panel')).toContain(note)
-  expect(text('.forecast-basis')).toContain('Estimativa realizada por um modelo treinado com 74 milhões de dados de 2 anos de detecções.')
+  expect(text('.forecast-basis')).toContain('Estimativa realizada por um modelo treinado com mais de 74 milhões de dados de satélites e de clima: calor, temperatura, umidade, vento, chuva e nuvens, em um intervalo de 2 anos.')
 
   await show('day')
   await click('.panel .switch')
@@ -1211,10 +1211,10 @@ test('the forecast starts with tomorrow and changes to the next two days', async
   await toggle('forecast')
   expect(dayButtons().map((button) => button.textContent)).toEqual(['Tomorrow, 27 Dec', '28 Dec', '29 Dec'])
   expect(chosenDay()).toEqual(['Tomorrow, 27 Dec'])
-  expect(text('.forecast')).toContain('Chance of the satellites recording detections tomorrow, 27 Dec (UTC).')
+  expect(text('.forecast')).toContain('Chance of the satellites detecting heat tomorrow, 27 Dec (UTC).')
   await chooseDay(2)
   expect(chosenDay()).toEqual(['29 Dec'])
-  expect(text('.forecast')).toContain('Chance of the satellites recording detections on 29 Dec (UTC).')
+  expect(text('.forecast')).toContain('Chance of the satellites detecting heat on 29 Dec (UTC).')
   expect(forecastRequests().map((url) => url.split('?')[1])).toEqual(['date=2026-12-26&ahead=1', 'date=2026-12-26&ahead=3'])
   expect(maps[0].forecast).not.toBeNull()
   // Voltar a um dia já visto não pede de novo.
