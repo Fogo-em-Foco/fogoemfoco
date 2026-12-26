@@ -61,7 +61,9 @@ function App() {
   const [windOn, setWindOn] = useState(false)
   const wind = useWind(day, day === today, windOn)
   const [forecastOn, setForecastOn] = useState(false)
-  const forecast = useForecast(day, day === today, forecastOn)
+  // Amanhã, até a pessoa escolher outro dia.
+  const [forecastAhead, setForecastAhead] = useState(1)
+  const forecast = useForecast(day, day === today, forecastAhead, forecastOn)
   // Com movimento reduzido o vento não liga: o clique explica por quê. Só um novo clique repete o aviso.
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY)
   const [motionNotice, setMotionNotice] = useState(false)
@@ -156,6 +158,8 @@ function App() {
               isToday: !day || day === today,
               on: forecastOn,
               onToggle: () => setForecastOn(!forecastOn),
+              ahead: forecastAhead,
+              onAhead: setForecastAhead,
               state: forecast.state,
               onRetry: forecast.retry,
               spotsOn,

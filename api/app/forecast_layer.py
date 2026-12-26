@@ -23,6 +23,7 @@ class SavedForecast:
     model_version: str
     weather_run: datetime
     probability: bytes
+    lead: int  # quantos dias depois do último dia completo
 
 
 def corners(cell: int) -> np.ndarray:
@@ -44,11 +45,13 @@ def outline(cells: np.ndarray) -> list[int]:
 
 
 def encode_forecast(day: date, saved: SavedForecast | None, model: Model) -> bytes:
-    """JSON em gzip. Sem previsão guardada, ``bands`` é nulo: nada é inventado."""
+    """JSON em gzip, para o dia previsto ``day``. Sem previsão guardada, ``bands`` é nulo: nada é inventado.
+
+    ``model``: o de hoje. Os dos próximos dias têm os mesmos hexágonos, na mesma ordem."""
     if saved is None:
         return _pack({"date": day.isoformat(), "weatherRun": None, "bands": None})
     probability = unpack_probability(saved.probability)
-    if saved.model_version != model.version or len(probability) != len(model.cells):
+    if saved.model_version != f"{model.version}+{saved.lead}" or len(probability) != len(model.cells):
         # A ordem dos hexágonos é a do modelo que fez a conta.
         raise ValueError("previsão de outro modelo")
     band = np.searchsorted(BANDS, probability, side="right")

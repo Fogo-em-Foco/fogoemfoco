@@ -2,6 +2,9 @@
 
 Roda logo depois que o dia UTC ``D`` fecha e prevê ``D+1``, que é o dia que acaba de começar. Sem um
 dado necessário, não há previsão: nada é inventado, e a de ontem nunca passa por hoje.
+
+Com os mesmos dados, prevê também os três dias seguintes a ``D+1``, cada um com o próprio modelo e o
+tempo previsto para ele na mesma rodada (DEC-045).
 """
 from __future__ import annotations
 
@@ -10,6 +13,7 @@ import gzip
 import logging
 import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from statistics import median
@@ -21,9 +25,9 @@ import numpy as np
 from .config import CRON_LOOKBACK_DAYS, GFS_MAX_BYTES, GFS_TIMEOUT_SECONDS, GFS_URL, SATELLITES
 from .daily import looks_incomplete
 from .firms import Detection, FirmsError, fetch_sources
-from .forecast_inputs import CAP, CLOUDY, DAILY, Weather, build, hex_of, inputs
+from .forecast_inputs import CAP, CLOUDY, DAILY, Hexes, Weather, build, hex_of, inputs, inputs_ahead
 from .forecast_model import Model
-from .forecast_weather import RUN_HOUR, STEPS, WeatherError, ranges, weather_of
+from .forecast_weather import RUN_HOUR, WeatherError, ranges, steps, weather_of
 from .gfs import GribError
 
 logger = logging.getLogger(__name__)
@@ -32,8 +36,10 @@ WINDOW = CAP + 1  # dias de detecções e de chuva que o modelo olha
 AIR_DAYS = 8  # os outros campos do clima: amanhã e a semana anterior
 AIR = tuple(name for name in DAILY + CLOUDY if name != "rain")
 MAX_RECOVERED_DAYS = 4  # por execução, além dos dias recentes
-# Depois disto não começa outra busca: com todos os prazos no limite, ainda cabe nos 300 s da função.
+# Depois disto não começa outra busca: com todos os prazos no limite, a previsão de hoje ainda cabe nos
+# 300 s da função. Os próximos dias só começam se ainda houver folga para eles.
 BUDGET_SECONDS = 95.0
+AHEAD_LATEST_SECONDS = 170.0
 # Um dia recente só vale se parecer inteiro. Em 300 dias completos de satélite, a última detecção veio
 # depois das 22:00 UTC em 299. Metade do normal é o mesmo limite de dia incompleto usado no treino.
 LAST_HOUR = 22
@@ -146,6 +152,8 @@ class ForecastStore(Protocol):
     async def save_weather(self, day: date, rain: bytes, air: bytes | None, version: str) -> None: ...
     async def history(self, first: date, window: date, air: date, last: date, cells: int) -> History: ...
     async def save_forecast(self, day: date, version: str, run: datetime, probability: bytes) -> bool: ...
+    async def leads_stored(self, last: date) -> set[int]: ...
+    async def save_ahead(self, day: date, lead: int, version: str, run: datetime, probability: bytes) -> bool: ...
     async def purge_weather(self, rain_before: date, air_before: date) -> None: ...
 
 
@@ -167,8 +175,8 @@ async def collect_detections(day: date, today: date) -> DayCells:
     return await asyncio.to_thread(DayCells.of, detections)
 
 
-async def fetch_weather(run: date, model_points: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
-    """[campo, hexágono] da rodada das 18:00 UTC de ``run``."""
+async def fetch_weather(run: date, model_points: tuple[np.ndarray, np.ndarray], lead: int = 1) -> np.ndarray:
+    """[campo, hexágono] da rodada das 18:00 UTC de ``run``, para ``lead`` dias depois."""
     slots = asyncio.Semaphore(WEATHER_THREADS)
 
     async def get(client: httpx.AsyncClient, url: str, span: tuple[int, int] | None = None) -> bytes:
@@ -194,9 +202,9 @@ async def fetch_weather(run: date, model_points: tuple[np.ndarray, np.ndarray]) 
     try:
         async with asyncio.timeout(WEATHER_DEADLINE_SECONDS):
             async with httpx.AsyncClient(timeout=GFS_TIMEOUT_SECONDS, follow_redirects=False) as client:
-                parts = await asyncio.gather(*(step(client, ahead) for ahead in STEPS))
+                parts = await asyncio.gather(*(step(client, ahead) for ahead in steps(lead)))
         data = b"".join(message for messages in parts for message in messages)
-        return await asyncio.to_thread(weather_of, data, run, *model_points)
+        return await asyncio.to_thread(weather_of, data, run, *model_points, lead)
     except TimeoutError:
         raise WeatherError("NOAA: prazo esgotado") from None
     except httpx.HTTPError as exc:
@@ -210,6 +218,18 @@ async def fetch_weather(run: date, model_points: tuple[np.ndarray, np.ndarray]) 
 
 def predict(model: Model, last: date, history: History) -> np.ndarray:
     """Probabilidade de haver detecção em cada hexágono no dia seguinte a ``last``."""
+    return model.probability(inputs(*known_until(model, last, history), WINDOW - 1))
+
+
+def predict_ahead(model: Model, known: tuple[Hexes, Weather], target: np.ndarray) -> np.ndarray:
+    """O mesmo para um dia mais longe. ``target``: o tempo previsto para ele, na ordem de ``DAILY + CLOUDY``."""
+    if not np.array_equal(model.cells, known[0].cells):
+        raise ValueError("os modelos têm hexágonos diferentes")
+    return model.probability(inputs_ahead(*known, WINDOW - 1, dict(zip(DAILY + CLOUDY, target))))
+
+
+def known_until(model: Model, last: date, history: History) -> tuple[Hexes, Weather]:
+    """As detecções e o clima dos 61 dias até ``last``, nas tabelas que o modelo lê."""
     if last < model.last_day:
         raise ForecastError("o modelo já conhece dias depois deste")
     first = last - timedelta(days=WINDOW - 1)
@@ -241,7 +261,7 @@ def predict(model: Model, last: date, history: History) -> np.ndarray:
             for name, row in zip(AIR, history.air[day]):
                 values[name][n] = row
     # Se faltar um campo que o modelo usa, o NaN chega à nota, que recusa.
-    return model.probability(inputs(grid, Weather(first, values), WINDOW - 1))
+    return grid, Weather(first, values)
 
 
 @dataclass
@@ -250,21 +270,33 @@ class Report:
     status: str  # "saved", "exists" ou "failed"
     detail: str | None = None
     hexagons: int | None = None
+    ahead: list[date] = field(default_factory=list)  # os próximos dias gravados agora
     problems: list[str] = field(default_factory=list)
     seconds: dict[str, float] = field(default_factory=dict)
 
 
-async def run_forecast(store: ForecastStore, model: Model, today: date, *, recover: int = MAX_RECOVERED_DAYS, budget: float = BUDGET_SECONDS) -> Report:
-    """Completa o que falta no banco e grava a previsão de ``today``."""
-    report = Report(today, "failed")
-    if await store.has_forecast(today):
+async def run_forecast(
+    store: ForecastStore,
+    model: Model,
+    today: date,
+    *,
+    ahead: Callable[[], dict[int, Model]] = dict,
+    recover: int = MAX_RECOVERED_DAYS,
+    budget: float = BUDGET_SECONDS,
+) -> Report:
+    """Completa o que falta no banco e grava a previsão de ``today`` e as dos próximos dias.
+
+    ``ahead`` carrega o modelo de cada distância, contada do último dia completo (2 é amanhã). Nada do que
+    acontece com eles pode impedir a de hoje, que é sempre gravada antes."""
+    report, last = Report(today, "failed"), today - timedelta(days=1)
+    pending: dict[int, Model] | None = None
+    if await store.has_forecast(today) and not (pending := await not_stored(store, ahead, last, report)):
         report.status = "exists"
         return report
     started = time.monotonic()
     await fill(store, model, today, report, recover=recover, budget=budget)
     report.seconds["fetch"] = round(time.monotonic() - started, 1)
 
-    last = today - timedelta(days=1)
     first = min(last - timedelta(days=WINDOW - 1), model.last_day + timedelta(days=1))
     missing = what_is_missing(await store.stored_days(first, last, model.version), model, last)
     if missing:
@@ -275,16 +307,56 @@ async def run_forecast(store: ForecastStore, model: Model, today: date, *, recov
     history = await store.history(first, window, air, last, len(model.cells))
     report.seconds["read"] = round(time.monotonic() - began, 1)
     began = time.monotonic()
-    probability = await asyncio.to_thread(predict, model, last, history)
+    known = await asyncio.to_thread(known_until, model, last, history)
+    probability = await asyncio.to_thread(lambda: model.probability(inputs(*known, WINDOW - 1)))
     report.seconds["predict"] = round(time.monotonic() - began, 1)
     run = datetime(last.year, last.month, last.day, RUN_HOUR, tzinfo=timezone.utc)
     saved = await store.save_forecast(today, model.version, run, pack_probability(probability))
     report.status, report.hexagons = "saved" if saved else "exists", len(probability)
+    if pending is None:
+        pending = await not_stored(store, ahead, last, report)
+    if pending and time.monotonic() - started > AHEAD_LATEST_SECONDS:
+        report.problems.append("sem tempo para os próximos dias nesta execução")
+    elif pending:
+        began = time.monotonic()
+        await save_ahead(store, pending, last, run, known, report)
+        report.seconds["ahead"] = round(time.monotonic() - began, 1)
     try:
         await store.purge_weather(window, air)
     except Exception as exc:  # noqa: BLE001 - a previsão já está gravada; a limpeza fica para amanhã
         logger.warning("limpeza do clima: %s", exc.__class__.__name__)
     return report
+
+
+async def not_stored(store: ForecastStore, ahead: Callable[[], dict[int, Model]], last: date, report: Report) -> dict[int, Model]:
+    """Os modelos dos próximos dias que ainda não têm previsão com dados até ``last``."""
+    try:
+        models = ahead()
+        stored = await store.leads_stored(last) if models else set()
+        return {lead: model for lead, model in models.items() if lead not in stored}
+    except Exception as exc:  # noqa: BLE001 - arquivo ou tabela com problema: vale só a previsão de hoje
+        report.problems.append(f"próximos dias: {exc.__class__.__name__}")
+        return {}
+
+
+async def save_ahead(
+    store: ForecastStore, models: dict[int, Model], last: date, run: datetime, known: tuple[Hexes, Weather], report: Report
+) -> None:
+    """Os próximos dias. O que dá errado em um não impede os outros, nem mexe na previsão de hoje."""
+    points = known[0].latitude, known[0].longitude
+    found = await asyncio.gather(*(fetch_weather(last, points, lead) for lead in models), return_exceptions=True)
+    for (lead, model), target in zip(models.items(), found):
+        day = last + timedelta(days=lead)
+        try:
+            if isinstance(target, BaseException):
+                raise target
+            probability = await asyncio.to_thread(predict_ahead, model, known, target)
+            if await store.save_ahead(day, lead, model.version, run, pack_probability(probability)):
+                report.ahead.append(day)
+        except WeatherError as exc:
+            report.problems.append(f"previsão de {day}: {exc}")
+        except Exception as exc:  # noqa: BLE001 - só a classe: a mensagem pode ter detalhes do banco
+            report.problems.append(f"previsão de {day}: {exc.__class__.__name__}")
 
 
 def needed(model: Model, last: date) -> tuple[list[date], list[date], list[date]]:

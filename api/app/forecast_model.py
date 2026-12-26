@@ -14,6 +14,12 @@ import numpy as np
 from .forecast_inputs import NAMES
 
 MODEL_PATH = Path(__file__).resolve().parent.parent / "data" / "forecast-model.npz"
+# Quantos dias depois do último dia completo: 1 é hoje, e 2, 3 e 4 são os próximos dias (DEC-045).
+LEADS = (1, 2, 3, 4)
+
+
+def path_for(lead: int) -> Path:
+    return MODEL_PATH if lead == 1 else MODEL_PATH.with_name(f"forecast-model-{lead}.npz")
 
 
 @dataclass(frozen=True)

@@ -9,7 +9,7 @@ import pytest
 
 from app.forecast_inputs import CLOUDY, DAILY, NAMES, Weather, build, hex_of, inputs
 from app import forecast_weather
-from app.forecast_model import Model, Trees, load_model, save
+from app.forecast_model import Model, Trees, load_model, path_for, save
 
 START = date(2024, 12, 21)
 CELLS = np.array(sorted(h3.grid_disk(hex_of(-10.0, -55.0), 3)), np.int64)
@@ -61,7 +61,7 @@ def test_the_probability_goes_through_the_calibration() -> None:
 
 def test_the_weather_keeps_two_decimals_and_the_order(monkeypatch: pytest.MonkeyPatch) -> None:
     fields = np.arange(1, 8)[:, None, None] * 1.23456 * np.ones((7, 361, 720))
-    monkeypatch.setattr(forecast_weather, "summarize", lambda data, run: fields)
+    monkeypatch.setattr(forecast_weather, "summarize", lambda data, run, lead: fields)
     found = forecast_weather.weather_of(b"", START, np.array([10.3, -45.0]), np.array([-60.2, 179.9]))
     assert found.dtype == np.float32 and found.shape == (len(DAILY + CLOUDY), 2)
     assert np.array_equal(found[:, 0], np.array([1.23, 2.47, 3.7, 4.94, 6.17, 7.41, 8.64], np.float32))
@@ -79,6 +79,15 @@ def test_the_frozen_model_is_whole_and_stops_before_the_final_test() -> None:
         busy[0, NAMES.index(name)] = value
     # Um lugar inventado, sem clima real: basta que o modelo separe bem o parado do ativo.
     assert 0 <= model.probability(quiet)[0] < 0.1 < 0.5 < model.probability(busy)[0] <= 1
+
+
+def test_the_models_of_the_next_days_share_hexagons_and_stop_before_the_final_test() -> None:
+    today = load_model()
+    for lead in (2, 3, 4):
+        model = load_model(path_for(lead))
+        assert (model.version, model.first_day, model.last_day) == (f"2026-12-20+{lead}", today.first_day, today.last_day)
+        assert np.array_equal(model.cells, today.cells) and np.array_equal(model.active_days, today.active_days)
+        assert model.trees.feature.shape[0] == 200 and not np.array_equal(model.trees.value[0], today.trees.value[0])
 
 
 def test_a_model_with_other_inputs_is_refused(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:

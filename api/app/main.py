@@ -237,21 +237,22 @@ def _forecast_visible() -> bool:
 
 
 @app.get("/api/previsao")
-async def previsao(date_param: str = Query(alias="date")) -> Response:
+async def previsao(date_param: str = Query(alias="date"), ahead: int = Query(ge=1, le=3)) -> Response:
     """A previsão experimental de um dia UTC, já guardada. ``bands`` nulo: não há previsão desse dia."""
     if not _forecast_visible():
         raise HTTPException(status_code=404, detail="Not Found")
-    day = _parse_day(date_param)
+    target = _parse_day(date_param) + timedelta(days=ahead)
     from .forecast_layer import encode_forecast
 
     try:
         async with open_forecast() as (store, model):
-            saved = await store.saved_forecast(day)
-        body = await asyncio.to_thread(encode_forecast, day, saved, model)
+            saved = await store.saved_ahead(target, ahead + 1)
+        body = await asyncio.to_thread(encode_forecast, target, saved, model)
     except Exception as exc:  # noqa: BLE001 - banco fora, tabela ausente, dado de outro modelo: 503, sem detalhe
-        logger.warning("previsão de %s: %s", day, exc.__class__.__name__)
+        logger.warning("previsão de %s: %s", target, exc.__class__.__name__)
         raise HTTPException(status_code=503, detail="previsão indisponível") from exc
-    headers = {"Content-Encoding": "gzip", "Vercel-CDN-Cache-Control": CDN_FORECAST if saved else CDN_FORECAST_MISSING}
+    newest = saved is not None and saved.lead == ahead + 1
+    headers = {"Content-Encoding": "gzip", "Vercel-CDN-Cache-Control": CDN_FORECAST if newest else CDN_FORECAST_MISSING}
     return Response(body, media_type="application/json", headers=headers)
 
 
@@ -354,16 +355,19 @@ def _peak_memory_mb() -> int:
 
 @app.get("/api/cron/forecast")
 async def cron_forecast(authorization: str | None = Header(default=None)) -> JSONResponse:
-    """Grava a previsão do dia UTC que acabou de começar. Mesma proteção da coleta diária."""
+    """Grava a previsão do dia UTC que acabou de começar e as dos três seguintes. Mesma proteção da coleta diária."""
     if not os.environ.get("CRON_SECRET"):
         raise HTTPException(status_code=503, detail="CRON_SECRET não configurado")
     if not _cron_authorized(authorization):
         raise HTTPException(status_code=401, detail="não autorizado")
     from .forecast import run_forecast
+    from .forecast_model import LEADS, load_model, path_for
 
     try:
         async with open_forecast() as (store, model):
-            report = await run_forecast(store, model, today_utc())
+            report = await run_forecast(
+                store, model, today_utc(), ahead=lambda: {lead: load_model(path_for(lead)) for lead in LEADS if lead > 1}
+            )
     except DatabaseUnavailable as exc:
         raise HTTPException(status_code=503, detail=f"banco indisponível: {exc}") from exc
     except Exception as exc:  # noqa: BLE001 - tabela ausente, dado estragado: 503, sem detalhe
@@ -371,7 +375,7 @@ async def cron_forecast(authorization: str | None = Header(default=None)) -> JSO
         raise HTTPException(status_code=503, detail=f"previsão não gravada: {exc.__class__.__name__}") from exc
     if report.status == "failed" or report.problems:
         logger.warning("previsão de %s: %s (%s) %s", report.day, report.status, report.detail, report.problems)
-    body = {**vars(report), "day": report.day.isoformat(), "memory_mb": _peak_memory_mb()}
+    body = {**vars(report), "day": report.day.isoformat(), "ahead": [day.isoformat() for day in report.ahead], "memory_mb": _peak_memory_mb()}
     return JSONResponse(body, status_code=502 if report.status == "failed" else 200)
 
 

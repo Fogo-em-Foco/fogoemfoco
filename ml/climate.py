@@ -19,6 +19,7 @@ from compare import LIGHTGBM, MONTHS, REFERENCES, ROWS_FOR_TRAINING, THREADS, fi
 from hexes import load
 from history import DATA
 from model import SEED, incomplete, pr_auc
+from weather import name_of
 from app.forecast_inputs import CLOUDY, DAILY, FEATURES, WEATHER, Hexes, Weather, features  # isort: skip
 
 # Quando o clima conta como ajuda: fixado antes de qualquer resultado com clima (DEC-038).
@@ -27,8 +28,8 @@ MIN_MONTHS = 3
 CHOSEN = LIGHTGBM["lightgbm_31"]
 
 
-def load_weather(cells: np.ndarray, start: date) -> Weather:
-    with np.load(DATA / "weather.npz") as saved:
+def load_weather(cells: np.ndarray, start: date, lead: int = 1) -> Weather:
+    with np.load(DATA / f"{name_of(lead)}.npz") as saved:
         if date.fromisoformat(str(saved["start"])) != start:
             raise ValueError("clima e detecções começam em dias diferentes")
         where = np.searchsorted(saved["cell"], cells)

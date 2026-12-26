@@ -78,16 +78,21 @@ const en = {
 
   // Previsão experimental de detecções: nunca de incêndio nem de risco.
   forecastTitle: 'Forecast (experimental)',
-  forecastChance: (day: string) => `Chance of the satellites recording detections on ${day} (UTC).`,
+  forecastDays: 'Forecast day',
+  forecastTomorrow: (day: string) => `Tomorrow, ${day}`,
+  forecastChanceTomorrow: (day: string) => `Chance of the satellites detecting heat tomorrow, ${day} (UTC).`,
+  forecastChance: (day: string) => `Chance of the satellites detecting heat on ${day} (UTC).`,
   // Detecções de 2024-12-21 a 2026-12-20: 74.060.734 (DEC-044).
-  forecastBasis: ['Estimate made by a model trained on', '74 million', 'data points from 2 years of detections.'],
-  forecastInputs:
-    'It also considers the temperature, humidity, wind, rain and clouds forecast over those 2 years and for this day.',
+  forecastBasis: [
+    'Estimate made by a model trained on',
+    'more than 74 million',
+    'satellite and weather data points: heat, temperature, humidity, wind, rain and clouds, over a 2-year period.',
+  ],
   forecastWeather: (when: string) => `Weather: NOAA, forecast from ${when}.`,
   forecastSpots: 'With the forecast on, the detection dots hide from afar and come back when you zoom in.',
   forecastNotFire: 'It does not indicate a fire or fire risk. Areas without color: less than 10%.',
   forecastLoading: 'Loading forecast…',
-  forecastLater: "Today's forecast is out by 08:00 UTC (05:00 GMT-3).",
+  forecastLater: 'The forecast for this day is out by 08:00 UTC (05:00 GMT-3).',
   forecastNone: 'No forecast for this day.',
   forecastUnavailable: 'Forecast unavailable.',
 
@@ -295,16 +300,21 @@ const pt: Strings = {
   windAndWeather: 'Vento e clima',
 
   forecastTitle: 'Previsão (experimental)',
-  forecastChance: (day) => `Chance de os satélites registrarem detecções em ${day} (UTC).`,
-  forecastBasis: ['Estimativa realizada por um modelo treinado com', '74 milhões', 'de dados de 2 anos de detecções.'],
-  forecastInputs:
-    'Também considera a temperatura, a umidade, o vento, a chuva e as nuvens previstos nesses 2 anos e para este dia.',
+  forecastDays: 'Dia da previsão',
+  forecastTomorrow: (day) => `Amanhã, ${day}`,
+  forecastChanceTomorrow: (day) => `Chance de os satélites detectarem calor amanhã, ${day} (UTC).`,
+  forecastChance: (day) => `Chance de os satélites detectarem calor em ${day} (UTC).`,
+  forecastBasis: [
+    'Estimativa realizada por um modelo treinado com',
+    'mais de 74 milhões',
+    'de dados de satélites e de clima: calor, temperatura, umidade, vento, chuva e nuvens, em um intervalo de 2 anos.',
+  ],
   forecastWeather: (when) => `Clima: NOAA, previsão de ${when}.`,
   forecastSpots:
     'Com a previsão ligada, os pontos das detecções somem de longe e voltam quando você aproxima o globo.',
   forecastNotFire: 'Não indica incêndio nem risco de fogo. Áreas sem cor: menos de 10%.',
   forecastLoading: 'Carregando previsão…',
-  forecastLater: 'A previsão de hoje sai até as 08:00 UTC (05:00 GMT-3).',
+  forecastLater: 'A previsão deste dia sai até as 08:00 UTC (05:00 GMT-3).',
   forecastNone: 'Sem previsão para este dia.',
   forecastUnavailable: 'Previsão indisponível.',
 
