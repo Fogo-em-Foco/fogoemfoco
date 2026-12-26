@@ -319,10 +319,10 @@ def test_each_public_address_keeps_its_own_language(tmp_path: Path) -> None:
     portuguese, english = "fogoemfoco.ferds.dev", "fireinfocus.ferds.dev"
     assert answer(portuguese, "/pt/20122026") == "page pt"
     assert answer(english, "/en/") == "page en"
-    # Links antigos em inglês, de quando os dois idiomas ficavam no mesmo endereço.
-    assert answer(portuguese, "/en/") == "https://fireinfocus.ferds.dev/en/"
-    assert answer(portuguese, "/en/20122026") == "https://fireinfocus.ferds.dev/en/20122026"
-    assert answer(english, "/pt/20122026") == "https://fogoemfoco.ferds.dev/pt/20122026"
+    # O endereço manda no idioma, mesmo com o outro no caminho.
+    assert answer(portuguese, "/en/") == "/pt/"
+    assert answer(portuguese, "/en/20122026") == "/pt/20122026"
+    assert answer(english, "/pt/20122026") == "/en/20122026"
     assert answer(portuguese, "/20122026") == "/pt/20122026"
     assert answer(english, "/20122026") == "/en/20122026"
     # No endereço de teste, os dois idiomas continuam juntos.

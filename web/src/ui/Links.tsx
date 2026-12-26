@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { pathFor, useLanguage } from '../i18n/language'
+import { otherSite, pathFor, useLanguage } from '../i18n/language'
 import type { Language } from '../i18n/strings'
 import { useTheme } from './theme'
 
@@ -51,7 +51,7 @@ function LanguageSwitch() {
       {LANGUAGES.map(({ code, tag, name }) => (
         <a
           key={code}
-          href={pathFor(code, window.location.pathname)}
+          href={otherSite(code, window.location) ?? pathFor(code, window.location.pathname)}
           lang={tag}
           aria-label={name}
           hrefLang={tag}
