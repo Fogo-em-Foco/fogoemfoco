@@ -12,7 +12,7 @@ test.each([
   const meta = (key: string) => page.querySelector(`meta[name="${key}"], meta[property="${key}"]`)?.getAttribute('content')
   expect(page.title).toBe(STRINGS[language].pageTitle)
   expect(meta('og:title')).toBe(page.title)
-  expect(meta('description')).toBeTruthy()
+  expect(meta('description')).toBe(STRINGS[language].about[0])
   expect(meta('og:description')).toBe(meta('description'))
   expect(page.querySelector('.intro p')?.textContent).toBe(meta('description'))
 })

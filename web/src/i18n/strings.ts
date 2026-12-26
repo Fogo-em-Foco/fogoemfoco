@@ -53,7 +53,12 @@ const en = {
   mapLogo: 'Mapbox homepage',
   globeLoading: 'Loading the globe…',
   globeUnavailable: 'The globe is unavailable right now.',
-  globeUnsupported: 'This browser cannot display the 3D globe.',
+  about: [
+    'See satellite heat detections from around the world on a 3D globe, day by day, with data from NASA.',
+    'Each dot marks heat detected by a satellite on the chosen day. It does not confirm a fire.',
+    'You can also go back up to 29 days and see the wind, the satellite tracks and the countries with the most detections.',
+    'To see the globe, use a browser with WebGL, such as a current version of Chrome, Firefox or Safari.',
+  ],
   totalsBeside: 'The totals are still in the side panel.',
   totalsInPanel: 'The totals are still in the panel.',
 
@@ -282,7 +287,12 @@ const pt: Strings = {
   mapLogo: 'Página inicial do Mapbox',
   globeLoading: 'Carregando o globo…',
   globeUnavailable: 'O globo não está disponível no momento.',
-  globeUnsupported: 'Este navegador não consegue exibir o globo 3D.',
+  about: [
+    'Veja em um globo 3D os focos de calor detectados por satélite no mundo todo, dia a dia, com dados da NASA.',
+    'Cada ponto marca o calor detectado por um satélite no dia escolhido. Isso não confirma um incêndio.',
+    'Também dá para voltar até 29 dias, ver o vento, o caminho dos satélites e os países com mais detecções.',
+    'Para ver o globo, use um navegador com WebGL, como as versões atuais do Chrome, Firefox ou Safari.',
+  ],
   totalsBeside: 'Os totais continuam ao lado.',
   totalsInPanel: 'Os totais continuam no painel.',
 

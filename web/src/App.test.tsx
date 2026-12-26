@@ -337,6 +337,17 @@ test('one map for the whole visit: languages, back, side panel and new data', as
   expect(requests.some((url) => url.includes('historico'))).toBe(false)
 })
 
+test('without WebGL, as in search engine crawlers, the page presents the site instead of an error', async () => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  await open('/en/')
+  expect(maps).toHaveLength(0)
+  expect(text('.globe-message')).toBe('')
+  expect(text('.about')).toContain('See satellite heat detections from around the world on a 3D globe')
+  expect(text('.about')).toContain('It does not confirm a fire.')
+  await click('.languages a[lang="pt-BR"]')
+  expect(text('.about')).toContain('Para ver o globo, use um navegador com WebGL')
+})
+
 test('a refused map is removed and never created again', async () => {
   await open('/en/')
   await act(async () => maps[0].emit('error', { error: { status: 401 } }))
