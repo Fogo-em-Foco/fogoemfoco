@@ -15,9 +15,9 @@ import app.main as main_module
 from app import forecast
 from app.firms import Detection, FirmsError, SourceCsv
 from app.forecast import AIR, WINDOW, DayCells, History, Stored, predict, run_forecast
-from app.forecast_inputs import CLOUDY, DAILY, Weather, build, inputs
-from app.forecast_model import load_model
-from app.forecast_weather import FIELDS, STEPS, WeatherError
+from app.forecast_inputs import CLOUDY, DAILY, Weather, build, dry_air, inputs
+from app.forecast_model import load_model, path_for
+from app.forecast_weather import FIELDS, WeatherError, steps
 
 TODAY = date(2026, 12, 31)
 LAST = TODAY - timedelta(days=1)
@@ -26,14 +26,18 @@ FULL = load_model()
 MODEL = replace(FULL, cells=FULL.cells[:300], active_days=FULL.active_days[:300])
 
 
+# Os dos próximos dias, com os mesmos hexágonos.
+AHEAD = {lead: replace(load_model(path_for(lead)), cells=MODEL.cells, active_days=MODEL.active_days) for lead in (2, 3, 4)}
+
+
 def day_cells(day: date) -> DayCells:
     rng = np.random.default_rng(day.toordinal())
     cells = MODEL.cells[rng.random(300) < 0.3]
     return DayCells(cells, rng.integers(1, 40, len(cells)).astype(np.int32), (rng.random(len(cells)) * 90).astype(np.float32), {"N20": 500, "N21": 500})
 
 
-def weather_of_day(day: date) -> np.ndarray:
-    rng = np.random.default_rng(day.toordinal() + 1)
+def weather_of_day(day: date, lead: int = 1) -> np.ndarray:
+    rng = np.random.default_rng(day.toordinal() + 1 + 10**6 * (lead - 1))
     return np.round(rng.random((7, 300)) * 40, 2).astype(np.float32)
 
 
@@ -45,6 +49,7 @@ class Memory:
         self.rain: dict[date, bytes] = {}
         self.air: dict[date, bytes] = {}
         self.forecasts: dict[date, tuple] = {}
+        self.ahead: dict[tuple[date, int], tuple] = {}
         self.purged: tuple | None = None
 
     async def has_forecast(self, day):
@@ -80,6 +85,12 @@ class Memory:
         self.forecasts[day] = version, run, probability
         return True
 
+    async def leads_stored(self, last):
+        return {lead for day, lead in self.ahead if day - timedelta(days=lead) == last}
+
+    async def save_ahead(self, day, lead, version, run, probability):
+        return self.ahead.setdefault((day, lead), new := (version, run, probability)) is new
+
     async def purge_weather(self, rain_before, air_before):
         self.purged = rain_before, air_before
 
@@ -93,10 +104,10 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[date]]:
         seen["detections"].append(day)
         return day_cells(day)
 
-    async def weather(run, points):
+    async def weather(run, points, lead=1):
         assert len(points[0]) == 300
         seen["weather"].append(run)
-        return weather_of_day(run)
+        return weather_of_day(run, lead)
 
     monkeypatch.setattr(forecast, "collect_detections", detections)
     monkeypatch.setattr(forecast, "fetch_weather", weather)
@@ -140,6 +151,75 @@ def test_the_forecast_equals_the_one_made_from_the_whole_history(asked) -> None:
     version, run, packed = store.forecasts[TODAY]
     assert (version, run) == ("2026-12-20", datetime(2026, 12, 30, 18, tzinfo=timezone.utc))
     assert forecast.unpack_probability(packed) == pytest.approx(model.probability(whole), abs=5.1e-5)
+
+
+def test_the_next_days_use_their_own_model_and_weather(asked) -> None:
+    store = full_store()
+    report = go(store, ahead=lambda: AHEAD)
+    assert report.ahead == [TODAY + timedelta(days=n) for n in (1, 2, 3)] and report.status == "saved" and not report.problems
+    history = asyncio.run(store.history(LAST - timedelta(days=WINDOW - 1), LAST - timedelta(days=WINDOW - 1), LAST - timedelta(days=7), LAST, 300))
+    known = forecast.known_until(MODEL, LAST, history)
+    for lead, model in AHEAD.items():
+        # O tempo do dia previsto entra no lugar do de hoje; o resto das entradas é o mesmo.
+        x, target = inputs(*known, WINDOW - 1), dict(zip(DAILY + CLOUDY, weather_of_day(LAST, lead)))
+        for name, field in {"temperature_next": "temperature", "rain_next": "rain", "cloud_next_min": "cloud_min"}.items():
+            x[:, forecast_names().index(name)] = target[field]
+        for name, field in {"humidity_next": "humidity", "wind_next": "wind", "cloud_next": "cloud_mean", "cloud_next_max": "cloud_max"}.items():
+            x[:, forecast_names().index(name)] = target[field]
+        x[:, forecast_names().index("dry_air_next")] = dry_air(target["temperature"], target["humidity"])
+        version, run, packed = store.ahead[LAST + timedelta(days=lead), lead]
+        assert (version, run) == (f"2026-12-20+{lead}", datetime(2026, 12, 30, 18, tzinfo=timezone.utc))
+        assert forecast.unpack_probability(packed) == pytest.approx(model.probability(x), abs=5.1e-5)
+    # De novo no mesmo dia: nada muda e nada é buscado.
+    before = len(asked["weather"])
+    assert go(store, ahead=lambda: AHEAD).status == "exists" and len(asked["weather"]) == before
+
+
+def test_one_missing_day_ahead_stops_neither_today_nor_the_others(asked, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def partly(run, points, lead=1):
+        if lead == 3:
+            raise WeatherError("NOAA respondeu 404")
+        return weather_of_day(run, lead)
+
+    working = forecast.fetch_weather
+    monkeypatch.setattr(forecast, "fetch_weather", partly)
+    store = full_store()
+    report = go(store, ahead=lambda: AHEAD)
+    assert report.status == "saved" and TODAY in store.forecasts and {lead for _, lead in store.ahead} == {2, 4}
+    assert report.problems == [f"previsão de {TODAY + timedelta(days=2)}: NOAA respondeu 404"]
+    # Na próxima execução do mesmo dia, só a que faltou.
+    monkeypatch.setattr(forecast, "fetch_weather", working)
+    kept = store.forecasts[TODAY]
+    report = go(store, ahead=lambda: AHEAD)
+    assert (report.status, report.ahead, store.forecasts[TODAY]) == ("exists", [TODAY + timedelta(days=2)], kept)
+
+
+def test_no_trouble_with_the_next_days_costs_the_forecast_of_today(asked, monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_file():
+        raise FileNotFoundError("forecast-model-3.npz")
+
+    async def no_table(last):
+        raise RuntimeError("detalhe do banco")
+
+    store = full_store()
+    report = go(store, ahead=no_file)
+    assert (report.status, report.problems) == ("saved", ["próximos dias: FileNotFoundError"]) and TODAY in store.forecasts
+    store = full_store()
+    store.leads_stored = no_table
+    report = go(store, ahead=lambda: AHEAD)
+    assert (report.status, report.problems) == ("saved", ["próximos dias: RuntimeError"]) and TODAY in store.forecasts
+
+    # Um modelo com outros hexágonos: só o dia dele fica sem previsão, e a limpeza do clima acontece.
+    other = {**AHEAD, 3: replace(AHEAD[3], cells=MODEL.cells[::-1])}
+    store = full_store()
+    report = go(store, ahead=lambda: other)
+    assert report.problems == [f"previsão de {TODAY + timedelta(days=2)}: ValueError"] and {lead for _, lead in store.ahead} == {2, 4}
+    assert store.purged is not None
+
+    monkeypatch.setattr(forecast, "AHEAD_LATEST_SECONDS", -1)
+    store = full_store()
+    report = go(store, ahead=lambda: AHEAD)
+    assert report.status == "saved" and report.problems == ["sem tempo para os próximos dias nesta execução"] and not store.ahead
 
 
 def test_days_between_the_training_and_the_window_count_as_history() -> None:
@@ -346,7 +426,8 @@ def index_of(ahead: int) -> str:
     return "\n".join(f"{i + 1}:{i * 10}:d=2026123018:{name}:" for i, name in enumerate(names))
 
 
-def test_the_weather_comes_in_order_from_the_run_of_the_day_before(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("lead", [1, 4])
+def test_the_weather_comes_in_order_from_the_run_of_the_day_before(monkeypatch: pytest.MonkeyPatch, lead: int) -> None:
     def answer(request: httpx.Request) -> httpx.Response:
         ahead = int(request.url.path.removesuffix(".idx")[-3:])
         if request.url.path.endswith(".idx"):
@@ -357,8 +438,8 @@ def test_the_weather_comes_in_order_from_the_run_of_the_day_before(monkeypatch: 
     seen = noaa(monkeypatch, answer)
     got = {}
     monkeypatch.setattr(forecast, "weather_of", lambda data, run, *points: got.update(data=data, run=run) or np.zeros((7, 1)))
-    asyncio.run(forecast.fetch_weather(LAST, (np.zeros(1), np.zeros(1))))
-    assert got["run"] == LAST and got["data"].decode().split() == [f"{ahead:03}-{n * 10:04}" for ahead in STEPS for n in range(6)]
+    asyncio.run(forecast.fetch_weather(LAST, (np.zeros(1), np.zeros(1)), lead))
+    assert got["run"] == LAST and got["data"].decode().split() == [f"{ahead:03}-{n * 10:04}" for ahead in steps(lead) for n in range(6)]
     assert len(seen) == 28 and all(url.startswith("https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20261230/18/atmos/") for url in seen)
 
 
@@ -399,12 +480,14 @@ def test_the_route_is_protected_and_reports(monkeypatch: pytest.MonkeyPatch, ask
     monkeypatch.setattr(main_module, "today_utc", lambda: TODAY)
     client = TestClient(main_module.app)
     monkeypatch.delenv("CRON_SECRET", raising=False)
+    monkeypatch.setattr("app.forecast_model.load_model", lambda path: next(model for lead, model in AHEAD.items() if path == path_for(lead)))
     assert client.get("/api/cron/forecast").status_code == 503
     monkeypatch.setenv("CRON_SECRET", "s3gredo")
     assert client.get("/api/cron/forecast").status_code == 401 and not store.forecasts
     right = {"Authorization": "Bearer s3gredo"}
     answer = client.get("/api/cron/forecast", headers=right)
     assert answer.status_code == 200 and answer.json()["status"] == "saved" and answer.json()["day"] == "2026-12-31"
+    assert answer.json()["ahead"] == ["2027-01-01", "2027-01-02", "2027-01-03"]
     assert 20 < answer.json()["memory_mb"] < 4000
     store.forecasts.clear()
     del store.rain[LAST - timedelta(days=30)]

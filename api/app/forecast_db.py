@@ -47,6 +47,16 @@ INSERT INTO forecasts (day, model_version, weather_run, probability)
 VALUES (%(day)s, %(version)s, %(run)s, %(probability)s) ON CONFLICT (day) DO NOTHING
 """
 
+SAVE_AHEAD_SQL = """
+INSERT INTO forecasts_ahead (day, lead, model_version, weather_run, probability)
+VALUES (%(day)s, %(lead)s, %(version)s, %(run)s, %(probability)s) ON CONFLICT (day, lead) DO NOTHING
+"""
+
+READ_AHEAD_SQL = """
+SELECT model_version, weather_run, probability, lead FROM forecasts_ahead
+WHERE day = %s AND lead >= %s ORDER BY lead LIMIT 1
+"""
+
 PURGE_SQL = """
 UPDATE hex_days SET air = NULL, rain = CASE WHEN day < %(rain)s THEN NULL ELSE rain END
 WHERE day < %(air)s AND (air IS NOT NULL OR (day < %(rain)s AND rain IS NOT NULL))
@@ -98,13 +108,27 @@ class PostgresForecastStore(PostgresStore):
         params = {"day": day, "version": version, "run": run, "probability": probability}
         return (await self._limited(self.conn.execute(SAVE_FORECAST_SQL, params))).rowcount == 1
 
-    async def saved_forecast(self, day: date) -> SavedForecast | None:
+    async def saved_ahead(self, day: date, lead: int) -> SavedForecast | None:
+        """A previsão mais recente de ``day`` feita ``lead`` dias antes ou mais: nunca com dados posteriores."""
+
         async def query() -> dict | None:
-            sql = "SELECT model_version, weather_run, probability FROM forecasts WHERE day = %s"
-            return await (await self.conn.execute(sql, (day,), binary=True)).fetchone()
+            return await (await self.conn.execute(READ_AHEAD_SQL, (day, lead), binary=True)).fetchone()
 
         row = await self._limited(query(), DB_READ_TIMEOUT_SECONDS)
         return SavedForecast(**row) if row else None
+
+    async def leads_stored(self, last: date) -> set[int]:
+        """As distâncias já gravadas com dados até ``last``."""
+
+        async def query() -> set[int]:
+            cursor = await self.conn.execute("SELECT lead FROM forecasts_ahead WHERE day - lead = %s", (last,))
+            return {row["lead"] for row in await cursor.fetchall()}
+
+        return await self._limited(query())
+
+    async def save_ahead(self, day: date, lead: int, version: str, run: datetime, probability: bytes) -> bool:
+        params = {"day": day, "lead": lead, "version": version, "run": run, "probability": probability}
+        return (await self._limited(self.conn.execute(SAVE_AHEAD_SQL, params))).rowcount == 1
 
     async def purge_weather(self, rain_before: date, air_before: date) -> None:
         await self._limited(self.conn.execute(PURGE_SQL, {"rain": rain_before, "air": air_before}))

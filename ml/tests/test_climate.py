@@ -10,7 +10,7 @@ import weather
 from climate import verdict
 from app import forecast_weather  # isort: skip
 from app.forecast_inputs import WEATHER, Weather  # isort: skip
-from app.forecast_weather import CLOUDS, FIELDS, RAIN, READERS, STEPS, WeatherError, at_points, ranges, summarize  # isort: skip
+from app.forecast_weather import CLOUDS, FIELDS, RAIN, READERS, STEPS, WeatherError, at_points, ranges, steps, summarize  # isort: skip
 
 START = date(2025, 1, 1)
 
@@ -57,13 +57,16 @@ def test_past_rain_stops_at_the_forecast_for_today() -> None:
 
 
 def test_no_run_of_the_final_test_is_downloaded() -> None:
-    assert weather.LAST_RUN == date(2026, 12, 19)
+    for lead in (1, 2, 3, 4):
+        runs = weather.runs_for(lead)
+        assert runs[0] == weather.START and runs[-1] + timedelta(days=lead) == date(2026, 12, 20)
+    assert weather.path_of(runs[0], 1).parent.name == "weather" and weather.path_of(runs[0], 3).parent.name == "weather_3"
 
 
 RUN = datetime(2025, 1, 1, 18, tzinfo=timezone.utc)
 
 
-def fake_day(monkeypatch: pytest.MonkeyPatch, change=lambda position, answer: answer, fields: int = 24) -> np.ndarray:
+def fake_day(monkeypatch: pytest.MonkeyPatch, change=lambda position, answer: answer, fields: int = 24, made_for: int = 1, read_as: int = 1) -> np.ndarray:
     """Um dia inventado: 24 mensagens, cada uma só com o próprio número."""
     levels = {0: [290, 300, 310, 295], 1: [80, 30, 40, 70], 2: [3, 0, -6, 0], 3: [4, 1, 8, 0], 4: [0, 2, 0.5, 1], 5: [20, 100, 60, 0]}
 
@@ -71,19 +74,26 @@ def fake_day(monkeypatch: pytest.MonkeyPatch, change=lambda position, answer: an
         position = message[16]
         order, moment = position % 6, position // 6
         assert reader is READERS[order]
-        end = RUN + timedelta(hours=STEPS[moment])
+        end = RUN + timedelta(hours=STEPS[moment], days=made_for - 1)
         start = end - timedelta(hours=6) if reader in (RAIN, CLOUDS) else end
         return change(position, (np.full((2, 2), float(levels[order][moment])), RUN, start, end))
 
     monkeypatch.setattr(forecast_weather, "read_field", read)
     data = b"".join(b"GRIB" + bytes(4) + struct.pack(">Q", 17) + bytes([n]) for n in range(fields))
-    return summarize(data, RUN.date())
+    return summarize(data, RUN.date(), read_as)
 
 
 def test_the_day_is_summed_up_from_its_four_moments(monkeypatch: pytest.MonkeyPatch) -> None:
     found = fake_day(monkeypatch)
     assert found.shape == (7, 2, 2)
     assert found[:, 0, 0] == pytest.approx([310 - 273.15, 30, 10, 3.5, 45, 100, 0])
+
+
+def test_each_day_ahead_reads_its_own_hours(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert steps(1) == STEPS and steps(3) == (60, 66, 72, 78)
+    assert np.array_equal(fake_day(monkeypatch, made_for=3, read_as=3), fake_day(monkeypatch))
+    with pytest.raises(WeatherError, match="horário"):
+        fake_day(monkeypatch, made_for=3, read_as=2)
 
 
 @pytest.mark.parametrize("wrong", ["run", "hour", "rain"])
