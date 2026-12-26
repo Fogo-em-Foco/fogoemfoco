@@ -18,11 +18,12 @@ from os import PathLike
 from pathlib import Path
 from typing import AsyncIterator
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import Headers
 from starlette.types import Scope
 
 from .cache import TtlCache
@@ -61,6 +62,16 @@ HOUR_PATTERN = re.compile(r"(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3])")
 # /en/20122026. Outros números e traços também abrem a página, que explica o formato certo.
 DAY_PAGE = re.compile(r"(en|pt)/[0-9-]+")
 SHARED_DAY = re.compile(r"[0-9]{8}")
+# Um endereço por idioma (DEC-046). Fora destes dois (teste da Vercel, computador), os dois idiomas
+# ficam no mesmo endereço. A tela tem a mesma tabela em web/src/i18n/language.ts.
+SITE_HOSTS = {"pt": "fogoemfoco.ferds.dev", "en": "fireinfocus.ferds.dev"}
+LANGUAGE_PAGE = re.compile(r"(en|pt)(/[0-9-]+)?")
+
+
+def host_language(headers: Headers) -> str | None:
+    """O idioma do endereço que a pessoa abriu, ou None se ele não for de um idioma só."""
+    host = headers.get("host", "").partition(":")[0].lower()
+    return next((language for language, name in SITE_HOSTS.items() if name == host), None)
 
 
 class State:
@@ -391,10 +402,10 @@ async def config() -> JSONResponse:
 
 
 @app.get("/", response_model=None)
-async def root() -> RedirectResponse | dict:
-    # Decisão do autor (DEC-025): a raiz abre em inglês, sem detectar o idioma do navegador.
+async def root(request: Request) -> RedirectResponse | dict:
+    # Decisão do autor (DEC-025, DEC-046): quem decide é o endereço, nunca o idioma do navegador.
     if WEB_DIST.is_dir():
-        return RedirectResponse("/en/")
+        return RedirectResponse(f"/{host_language(request.headers) or 'en'}/")
     return {"app": "Fogo-em-Foco API", "docs": "/docs", "build": "web/dist ausente"}
 
 
@@ -409,8 +420,13 @@ class SiteFiles(StaticFiles):
     """
 
     async def get_response(self, path: str, scope: Scope) -> Response:
+        language = host_language(Headers(scope=scope))
         if SHARED_DAY.fullmatch(path):
-            return RedirectResponse(f"/en/{path}")
+            return RedirectResponse(f"/{language or 'en'}/{path}")
+        # Página no idioma do outro endereço, como um link antigo em inglês: vai para lá, no mesmo dia.
+        page = LANGUAGE_PAGE.fullmatch(path)
+        if page and language and page[1] != language:
+            return RedirectResponse(f"https://{SITE_HOSTS[page[1]]}/{page[1]}{page[2] or '/'}")
         return await super().get_response(path, scope)
 
     def lookup_path(self, path: str) -> tuple[str, os.stat_result | None]:

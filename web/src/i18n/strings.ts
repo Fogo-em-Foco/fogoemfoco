@@ -1,7 +1,8 @@
 // Todo texto visível mora aqui. ``pt`` é tipado por ``en``: faltou um texto, o build falha.
 // Valores já chegam formatados (ver format.ts).
 const en = {
-  pageTitle: 'Fogo em Foco · Heat detections worldwide',
+  siteName: 'FIRE IN FOCUS',
+  pageTitle: 'Fire in Focus · Heat detections worldwide',
   description: 'Satellite heat detections worldwide',
 
   menu: 'Menu',
@@ -231,6 +232,7 @@ const en = {
 export type Strings = typeof en
 
 const pt: Strings = {
+  siteName: 'FOGO EM FOCO',
   pageTitle: 'Fogo em Foco · Detecções de calor no mundo',
   description: 'Detecções de calor por satélite no mundo',
 

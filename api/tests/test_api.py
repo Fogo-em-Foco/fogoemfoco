@@ -152,14 +152,24 @@ def test_config_only_gives_a_public_token(
     assert "sk.secret" not in response.text + caplog.text
 
 
-def test_root_opens_in_english_whatever_the_browser_asks(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.parametrize(
+    ("host", "location"),
+    [
+        ("fogoemfoco.ferds.dev", "/pt/"),
+        ("FogoEmFoco.ferds.dev:443", "/pt/"),
+        ("fireinfocus.ferds.dev", "/en/"),
+        ("fogoemfoco.vercel.app", "/en/"),
+        ("localhost:8000", "/en/"),
+    ],
+)
+def test_the_address_chooses_the_language_never_the_browser(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, host: str, location: str
 ) -> None:
     monkeypatch.setattr(main_module, "WEB_DIST", tmp_path)
     with TestClient(main_module.app) as client:
-        response = client.get("/", headers={"Accept-Language": "pt-BR"}, follow_redirects=False)
+        response = client.get("/", headers={"Host": host, "Accept-Language": "pt-BR,en"}, follow_redirects=False)
     assert response.status_code == 307
-    assert response.headers["location"] == "/en/"
+    assert response.headers["location"] == location
 
 
 def test_a_new_page_replaces_the_cached_one_even_with_the_same_size_and_date(tmp_path: Path) -> None:
@@ -294,6 +304,30 @@ def test_day_addresses_open_the_page_of_each_language(tmp_path: Path) -> None:
     assert (shared.status_code, shared.headers["location"]) == (307, "/en/20122026")
     for path in ("/en/nothing", "/2012", "/fr/20122026", "/en/20122026/x"):
         assert client.get(path, follow_redirects=False).status_code == 404, path
+
+
+def test_each_public_address_keeps_its_own_language(tmp_path: Path) -> None:
+    for language in ("en", "pt"):
+        (tmp_path / language).mkdir()
+        (tmp_path / language / "index.html").write_text(f"page {language}")
+    client = TestClient(Starlette(routes=[Mount("/", main_module.SiteFiles(directory=tmp_path, html=True))]))
+
+    def answer(host: str, path: str) -> str:
+        response = client.get(path, headers={"Host": host}, follow_redirects=False)
+        return response.headers["location"] if response.status_code == 307 else response.text
+
+    portuguese, english = "fogoemfoco.ferds.dev", "fireinfocus.ferds.dev"
+    assert answer(portuguese, "/pt/20122026") == "page pt"
+    assert answer(english, "/en/") == "page en"
+    # Links antigos em inglês, de quando os dois idiomas ficavam no mesmo endereço.
+    assert answer(portuguese, "/en/") == "https://fireinfocus.ferds.dev/en/"
+    assert answer(portuguese, "/en/20122026") == "https://fireinfocus.ferds.dev/en/20122026"
+    assert answer(english, "/pt/20122026") == "https://fogoemfoco.ferds.dev/pt/20122026"
+    assert answer(portuguese, "/20122026") == "/pt/20122026"
+    assert answer(english, "/20122026") == "/en/20122026"
+    # No endereço de teste, os dois idiomas continuam juntos.
+    assert answer("fogoemfoco.vercel.app", "/pt/") == "page pt"
+    assert client.get("/en/nothing", headers={"Host": portuguese}).status_code == 404
 
 
 @pytest.mark.parametrize(("minutes_left", "status"), [(3, 200), (30, 422)])

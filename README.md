@@ -1,12 +1,16 @@
-# Fogo em Foco
+# Fire in Focus
+
+*Fogo em Foco, in Portuguese.*
 
 **A website that turns satellite heat detections into an interactive 3D globe of the world.**
 
-> **Live site:** [fogoemfoco.ferds.dev](https://fogoemfoco.ferds.dev). There is nothing to install: it works in a web browser.
+> **Live site:** [fireinfocus.ferds.dev](https://fireinfocus.ferds.dev) in English, [fogoemfoco.ferds.dev](https://fogoemfoco.ferds.dev) in Portuguese. There is nothing to install: it works in a web browser.
+
+![The globe with the detections of 25 December 2026](images/detections.jpg)
 
 ## What you see
 
-Fogo em Foco opens on a 3D globe. Each dot marks a heat detection recorded by a satellite on the chosen day, today by default. Days follow UTC.
+Fire in Focus opens on a 3D globe. Each dot marks a heat detection recorded by a satellite on the chosen day, today by default. Days follow UTC.
 
 - **Dot size and color** show the fire radiative power (FRP, in megawatts), a measure of how much energy the detection is radiating. The legend on the page lists the bands.
 - **The row of icons** on the left (at the bottom on phones) opens one small panel at a time; click the same icon to close it. The first one, open by default on computers, shows the current time, the total number of detections worldwide and, for today, when the latest one was recorded (UTC, with GMT-3 as a reference). A dot on an icon means that its layer is on. The sun or moon button switches between the light theme, the default, and the dark one, and the browser remembers the choice.
@@ -17,7 +21,9 @@ Fogo em Foco opens on a 3D globe. Each dot marks a heat detection recorded by a 
 - **Wind**, off by default, shows the wind 10 m above the ground as thin moving lines, brighter where it is stronger, over a light color that only appears from 15 km/h and is full at 50 km/h: the forecast for the current hour, or the estimate for 12:00 UTC of a past day. It comes from NOAA's [GFS model](https://registry.opendata.aws/noaa-gfs-bdp-pds/), whose latest run can be some hours old, with one point per degree (about 110 km), so it is not the exact wind at a detection. The movement is sped up to be visible, in proportion to the wind; up close, zooming in no longer makes it faster. The look follows [earth.nullschool.net](https://earth.nullschool.net), with values from its [open-source code](https://github.com/cambecc/earth) (MIT). With reduced motion on in the device or browser, the wind stays off and a short notice explains how to turn that option off.
 - **Forecast** of the next three days, experimental and off by default, is not on the public site yet: it only appears on preview deployments until the [final test](#forecast-experimental-not-on-the-public-site-yet).
 - **Facts and countries** have a panel each. Up to 20 facts, such as the highest FRP or the share recorded at night, take turns; click or tap the right or left half of the card for the next or previous one. The countries panel lists the five countries or territories with the most detections. Everything is calculated from the detections of the day on screen, so today's numbers change as new data arrives. The ranking counts detections, not burned area.
-- **English or Portuguese**, at `/en/` and `/pt/`. The root address opens today in English. A day has its own address, such as `/en/20122026` (DDMMYYYY); `/20122026` leads to the English one.
+- **English or Portuguese**, one address each: fireinfocus.ferds.dev and fogoemfoco.ferds.dev. The language button leads to the other one, on the same day. A day has its own address, such as `fireinfocus.ferds.dev/en/20122026` (DDMMYYYY). On preview deployments and locally, both languages share one address, at `/en/` and `/pt/`.
+
+![The wind layer: moving lines over a light color where the wind is stronger](images/wind.jpg)
 
 ## Where the data comes from
 
@@ -37,12 +43,22 @@ A few things worth knowing:
 
 ```mermaid
 flowchart LR
-    A[NASA FIRMS] --> B[Backend]
-    F[CelesTrak orbits] --> B
-    G[NOAA GFS wind and weather] --> B
-    B <-- daily jobs, past days --> H[(Postgres)]
-    B --> D[3D globe in the browser]
-    E[Mapbox and NASA imagery] --> D
+    subgraph Sources
+        A[NASA FIRMS<br>detections]
+        F[CelesTrak<br>orbits]
+        G[NOAA GFS<br>wind and weather]
+    end
+    subgraph Vercel
+        J[Two daily jobs]
+        B[FastAPI backend]
+    end
+    M[Offline study in ml/<br>trains the models] -- frozen models --> J
+    A & G --> J
+    J -- past days and forecasts --> H[(Postgres)]
+    A & F & G --> B
+    H --> B
+    B --> D[3D globe<br>in the browser]
+    E[Mapbox and<br>NASA imagery] --> D
 ```
 
 | Layer | What it does | Built with |
@@ -58,11 +74,13 @@ The [`ml/`](ml/README.md) folder holds an offline study: can we estimate where t
 
 Once a day, a second job stores a forecast of the day that has just started and of each of the next three, with one model per day. The screen shows only the next three: tomorrow comes first. A stored forecast never changes, so it can be checked later. On preview deployments, the globe can show it as violet hexagons, lighter where the chance is higher; while it is on, the detections only appear up close. To see it locally, run the API with `FORECAST_LAYER=on` and the Vite dev server. It is a forecast of satellite detections, not of fire and not a fire risk.
 
+![The experimental forecast for 27 December 2026, on a local copy of the site](images/forecast.jpg)
+
 ## Project links
 
 - Organization: [Fogo-em-Foco](https://github.com/Fogo-em-Foco)
-- Repository: [Fogo-em-Foco/fogoemfoco](https://github.com/Fogo-em-Foco/fogoemfoco)
-- Live site: [fogoemfoco.ferds.dev](https://fogoemfoco.ferds.dev)
+- Repository: [Fogo-em-Foco/fire-in-focus](https://github.com/Fogo-em-Foco/fire-in-focus)
+- Live site: [fireinfocus.ferds.dev](https://fireinfocus.ferds.dev) (English), [fogoemfoco.ferds.dev](https://fogoemfoco.ferds.dev) (Portuguese)
 
 ## Note on the interface
 
