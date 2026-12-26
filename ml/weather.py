@@ -2,6 +2,7 @@
 
     uv run python weather.py download     # só os campos usados; pode ser interrompido e repetido
     uv run python weather.py aggregate    # resume cada dia em cada hexágono, em weather.npz
+    uv run python weather.py download 2   # a mesma rodada, para dois dias à frente (também 3 e 4)
 
 Para o dia D+1 usamos a rodada das 18:00 UTC do dia D, publicada antes de D+1 começar. Nunca o
 tempo que de fato aconteceu: isso seria usar o futuro. O depósito é público e não pede chave.
@@ -25,18 +26,25 @@ from history import DATA, START
 # As mesmas contas do servidor, para o treino e o uso diário lerem igual.
 sys.path.append(str(Path(__file__).resolve().parents[1] / "api"))
 from app.forecast_inputs import CLOUDY, DAILY  # noqa: E402
-from app.forecast_weather import RUN_HOUR, STEPS, WeatherError, ranges, weather_of  # noqa: E402
+from app.forecast_weather import RUN_HOUR, WeatherError, ranges, steps, weather_of  # noqa: E402
 
-FOLDER = DATA / "weather"
 BASE_URL = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
-# A última rodada prevê 2026-12-20. As seguintes são dos dias do teste final, que ninguém olha antes.
-LAST_RUN = date(2026, 12, 19)
+# O último dia previsto. Os seguintes são do teste final, que ninguém olha antes.
+LAST_TARGET = date(2026, 12, 20)
 THREADS = 8
 RETRIES = 4
 
 
-def path_of(run: date) -> Path:
-    return FOLDER / f"{run:%Y%m%d}.grib2"
+def name_of(lead: int) -> str:
+    return "weather" if lead == 1 else f"weather_{lead}"
+
+
+def path_of(run: date, lead: int = 1) -> Path:
+    return DATA / name_of(lead) / f"{run:%Y%m%d}.grib2"
+
+
+def runs_for(lead: int) -> list[date]:
+    return [START + timedelta(days=n) for n in range((LAST_TARGET - START).days + 1 - lead)]
 
 
 def _get(client: httpx.Client, url: str, span: tuple[int, int] | None = None) -> bytes:
@@ -56,28 +64,28 @@ def _get(client: httpx.Client, url: str, span: tuple[int, int] | None = None) ->
     raise WeatherError(problem)
 
 
-def fetch(client: httpx.Client, run: date) -> None:
+def fetch(client: httpx.Client, run: date, lead: int) -> None:
     parts = []
-    for step in STEPS:
+    for step in steps(lead):
         url = f"{BASE_URL}/gfs.{run:%Y%m%d}/{RUN_HOUR}/atmos/gfs.t{RUN_HOUR}z.pgrb2.0p50.f{step:03}"
         index = _get(client, f"{url}.idx").decode()
         parts += [_get(client, url, span) for span in ranges(index, step)]
     if any(part[:4] != b"GRIB" or part[-4:] != b"7777" for part in parts):
         raise WeatherError("campo cortado")
-    path = path_of(run)
+    path = path_of(run, lead)
     temporary = path.with_suffix(".part")
     temporary.write_bytes(b"".join(parts))
     temporary.replace(path)
 
 
-def download() -> int:
-    FOLDER.mkdir(parents=True, exist_ok=True)
-    runs = [START + timedelta(days=n) for n in range((LAST_RUN - START).days + 1)]
-    todo = [run for run in runs if not path_of(run).exists()]
+def download(lead: int) -> int:
+    (DATA / name_of(lead)).mkdir(parents=True, exist_ok=True)
+    runs = runs_for(lead)
+    todo = [run for run in runs if not path_of(run, lead).exists()]
     print(f"faltam {len(todo)} de {len(runs)} dias", flush=True)
     failed = []
     with httpx.Client(timeout=60, limits=httpx.Limits(max_connections=THREADS)) as client, ThreadPoolExecutor(THREADS) as pool:
-        jobs = [(run, pool.submit(fetch, client, run)) for run in todo]
+        jobs = [(run, pool.submit(fetch, client, run, lead)) for run in todo]
         for number, (run, job) in enumerate(jobs, 1):
             try:
                 job.result()
@@ -90,21 +98,21 @@ def download() -> int:
     return 1 if failed else 0
 
 
-def _day(run: date, latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
-    return weather_of(path_of(run).read_bytes(), run, latitude, longitude)
+def _day(run: date, latitude: np.ndarray, longitude: np.ndarray, lead: int) -> np.ndarray:
+    return weather_of(path_of(run, lead).read_bytes(), run, latitude, longitude, lead)
 
 
-def aggregate() -> int:
-    """``weather.npz``: a linha d é a rodada do dia d, que prevê o dia d+1."""
-    runs = [START + timedelta(days=n) for n in range((LAST_RUN - START).days + 1)]
-    if any(not path_of(run).exists() for run in runs):
+def aggregate(lead: int) -> int:
+    """``weather.npz``: a linha d é a rodada do dia d, que prevê o dia d + ``lead``."""
+    runs = runs_for(lead)
+    if any(not path_of(run, lead).exists() for run in runs):
         raise WeatherError("faltam dias; rode o download antes")
     cells = np.unique(np.load(DATA / "hexes.npz")["cell"])
     centre = np.array([h3.cell_to_latlng(int(cell)) for cell in cells])
     with ProcessPoolExecutor(max_workers=6) as pool:
-        days = list(pool.map(partial(_day, latitude=centre[:, 0], longitude=centre[:, 1]), runs, chunksize=8))
+        days = list(pool.map(partial(_day, latitude=centre[:, 0], longitude=centre[:, 1], lead=lead), runs, chunksize=8))
     values = np.stack(days, axis=1)
-    np.savez(DATA / "weather.npz", start=np.array(START.isoformat()), cell=cells, **dict(zip(DAILY + CLOUDY, values)))
+    np.savez(DATA / f"{name_of(lead)}.npz", start=np.array(START.isoformat()), cell=cells, **dict(zip(DAILY + CLOUDY, values)))
     for name, field in zip(DAILY + CLOUDY, values):
         print(f"{name}: {field.min():.1f} a {field.max():.1f}, mediana {np.median(field):.1f}")
     return 0
@@ -113,4 +121,6 @@ def aggregate() -> int:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["download", "aggregate"])
-    sys.exit(download() if parser.parse_args().command == "download" else aggregate())
+    parser.add_argument("lead", nargs="?", type=int, choices=[1, 2, 3, 4], default=1)
+    asked = parser.parse_args()
+    sys.exit((download if asked.command == "download" else aggregate)(asked.lead))

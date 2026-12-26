@@ -13,7 +13,7 @@ import numpy as np
 from .gfs import CLOUDS, HUMIDITY, RAIN, TEMPERATURE, WIND_EAST, WIND_NORTH, read_field
 
 RUN_HOUR = 18
-STEPS = (12, 18, 24, 30)  # 06, 12, 18 e 24 h UTC do dia previsto; chuva e nuvens são das 6 h anteriores
+STEPS = (12, 18, 24, 30)  # 06, 12, 18 e 24 h UTC do dia seguinte à rodada; chuva e nuvens são das 6 h anteriores
 FIELDS = (
     "TMP:2 m above ground:{end} hour fcst",
     "RH:2 m above ground:{end} hour fcst",
@@ -28,6 +28,11 @@ POINTS_PER_DEGREE = 2
 
 class WeatherError(RuntimeError):
     pass
+
+
+def steps(lead: int = 1) -> tuple[int, ...]:
+    """As horas da rodada do dia D que cobrem o dia D + ``lead``."""
+    return tuple(step + 24 * (lead - 1) for step in STEPS)
 
 
 def ranges(index: str, step: int) -> list[tuple[int, int]]:
@@ -56,7 +61,7 @@ def split(data: bytes) -> list[bytes]:
     return messages
 
 
-def summarize(data: bytes, run: date) -> np.ndarray:
+def summarize(data: bytes, run: date, lead: int = 1) -> np.ndarray:
     """[campo, latitude, longitude] do dia previsto: temperatura máxima (°C), umidade mínima (%),
     vento máximo (m/s), chuva total (mm) e nuvens (%: média, maior e menor), a partir de quatro horários."""
     start = datetime(run.year, run.month, run.day, RUN_HOUR, tzinfo=timezone.utc)
@@ -65,7 +70,7 @@ def summarize(data: bytes, run: date) -> np.ndarray:
         raise WeatherError(f"{run}: número de campos inesperado")
     hours = []
     for position, message in enumerate(messages):
-        step, reader = STEPS[position // len(READERS)], READERS[position % len(READERS)]
+        step, reader = steps(lead)[position // len(READERS)], READERS[position % len(READERS)]
         values, made, begin, end = read_field(message, reader)
         if made != start or end != start + timedelta(hours=step) or (end - begin) != timedelta(hours=6 if reader.over is not None else 0):
             raise WeatherError(f"{run}: horário inesperado")
@@ -88,8 +93,8 @@ def at_points(grids: np.ndarray, latitude: np.ndarray, longitude: np.ndarray) ->
     return upper * (1 - down) + lower * down
 
 
-def weather_of(data: bytes, run: date, latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
+def weather_of(data: bytes, run: date, latitude: np.ndarray, longitude: np.ndarray, lead: int = 1) -> np.ndarray:
     """[campo, ponto], na ordem de ``DAILY + CLOUDY``.
 
     Com 2 casas, que é como o banco guarda: assim o modelo aprende com os mesmos números que vai receber."""
-    return np.round(at_points(summarize(data, run), latitude, longitude).astype(np.float64), 2).astype(np.float32)
+    return np.round(at_points(summarize(data, run, lead), latitude, longitude).astype(np.float64), 2).astype(np.float32)

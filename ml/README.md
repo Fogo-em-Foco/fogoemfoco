@@ -6,9 +6,9 @@ This folder is not part of the site. It is never deployed and does not touch the
 
 **Result:** the model passed the rules set beforehand, the main one by a hair (10.17% better than the best simple reference; 10% was needed). See [REPORT.md](REPORT.md).
 
-**Second phase:** the same detections in H3 hexagons, with LightGBM. Step 1 is in [COMPARISON.md](COMPARISON.md). Step 2 adds NOAA's weather forecast, which helps clearly: [WEATHER.md](WEATHER.md). Step 3 adds the cloud forecast and a longer history, and compares every test so far: [INPUTS.md](INPUTS.md).
+**Second phase:** the same detections in H3 hexagons, with LightGBM. Step 1 is in [COMPARISON.md](COMPARISON.md). Step 2 adds NOAA's weather forecast, which helps clearly: [WEATHER.md](WEATHER.md). Step 3 adds the cloud forecast and a longer history, and compares every test so far: [INPUTS.md](INPUTS.md). Step 4 predicts the next three days instead of today: [AHEAD.md](AHEAD.md).
 
-**Frozen model:** `freeze.py` trained the chosen model once more, up to 2026-11-20, and calibrated it on the 30 days after that. The file `api/data/forecast-model.npz` holds the trees, the calibration, the 60,585 hexagons and how many days each one was active; no raw detections. It does not change before the final test. The inputs are calculated by `api/app/forecast_inputs.py`, for training and for the daily forecast alike, and the trees run with numpy alone, with the same result as LightGBM.
+**Frozen model:** `freeze.py` trained the chosen model once more, up to 2026-11-20, and calibrated it on the 30 days after that. The file `api/data/forecast-model.npz` holds the trees, the calibration, the 60,585 hexagons and how many days each one was active; no raw detections. It does not change before the final test. `forecast-model-2.npz`, `-3` and `-4` are the same for the next three days. The inputs are calculated by `api/app/forecast_inputs.py`, for training and for the daily forecast alike, and the trees run with numpy alone, with the same result as LightGBM.
 
 ## Data
 
@@ -50,6 +50,7 @@ uv run python weather.py download    # second phase: weather forecasts, about 4 
 uv run python weather.py aggregate   # second phase: weather of each hexagon and day
 uv run python climate.py 2026-02     # second phase: the model with and without weather
 uv run python inputs.py 2026-02      # second phase: clouds and longer history, one at a time
+uv run python ahead.py 2026-02       # second phase: the next days; see AHEAD.md for the weather it needs
 uv run python freeze.py              # writes the model the server uses; refuses to run twice
 uv run pytest -q                     # no key, network or data needed
 ```

@@ -25,6 +25,8 @@ WEATHER = ["temperature_next", "humidity_next", "wind_next", "rain_next", "rain_
 HISTORY = ["often_60", "often_always", "dry_air_next", "temperature_7", "humidity_7"]
 CLOUDS = ["cloud_next", "cloud_next_max", "cloud_next_min", "cloud_today", "cloud_7"]
 NAMES = [*FEATURES, *WEATHER, *CLOUDS, *HISTORY]
+# As entradas que falam do dia previsto; as outras falam do passado.
+TARGET = ["temperature_next", "humidity_next", "wind_next", "rain_next", "cloud_next", "cloud_next_max", "cloud_next_min", "dry_air_next"]
 WET_DAY = 1.0  # mm
 DRY_CAP = 60
 DAILY = ("temperature", "humidity", "wind", "rain")
@@ -198,3 +200,13 @@ def clouds(weather: Weather, d: int) -> np.ndarray:
 def inputs(grid: Hexes, weather: Weather, d: int) -> np.ndarray:
     """[hexágono, entrada], na ordem de ``NAMES``."""
     return np.concatenate([features(grid, d), weather.features(d), clouds(weather, d), history(grid, weather, d)], axis=1)
+
+
+def inputs_ahead(grid: Hexes, weather: Weather, d: int, target: dict[str, np.ndarray]) -> np.ndarray:
+    """As entradas do dia ``d`` para prever um dia depois de ``d+1``.
+
+    ``target`` é o tempo do dia previsto, por campo, na rodada do próprio dia ``d``. O passado não muda."""
+    x = inputs(grid, weather, d)
+    values = [target[name] for name in DAILY + CLOUDY] + [dry_air(target["temperature"], target["humidity"])]
+    x[:, [NAMES.index(name) for name in TARGET]] = np.stack(values, axis=1)
+    return x
