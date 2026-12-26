@@ -15,7 +15,7 @@ Fogo em Foco opens on a 3D globe. Each dot marks a heat detection recorded by a 
 - **Click any dot** to open its details: FRP, satellite, confidence, day or night, detection time and approximate coordinates.
 - **Satellite tracks**, off by default, draw where NOAA-20 and NOAA-21 passed: the last orbit with the satellites moving for today, or every orbit of a past day. Positions are calculated from the orbits published by [CelesTrak](https://celestrak.org/) and are approximate.
 - **Wind**, off by default, shows the wind 10 m above the ground as moving streaks: the forecast for the current hour, or the estimate for 12:00 UTC of a past day. It comes from NOAA's [GFS model](https://registry.opendata.aws/noaa-gfs-bdp-pds/), whose latest run can be some hours old, with one point per degree (about 110 km), so it is not the exact wind at a detection. The movement is sped up to be visible: stronger wind runs faster, but not in proportion. With reduced motion on in the device or browser, the wind stays off and a short notice explains how to turn that option off.
-- **Forecast**, experimental and off by default, is not on the public site yet: it only appears on preview deployments until the [final test](#forecast-experimental-not-on-the-public-site-yet).
+- **Forecast** of the next three days, experimental and off by default, is not on the public site yet: it only appears on preview deployments until the [final test](#forecast-experimental-not-on-the-public-site-yet).
 - **Facts and countries** have a panel each. Up to 20 facts, such as the highest FRP or the share recorded at night, take turns; click or tap the right or left half of the card for the next or previous one. The countries panel lists the five countries or territories with the most detections. Everything is calculated from the detections of the day on screen, so today's numbers change as new data arrives. The ranking counts detections, not burned area.
 - **English or Portuguese**, at `/en/` and `/pt/`. The root address opens today in English. A day has its own address, such as `/en/20122026` (DDMMYYYY); `/20122026` leads to the English one.
 
@@ -54,9 +54,9 @@ flowchart LR
 
 ## Forecast (experimental, not on the public site yet)
 
-The [`ml/`](ml/README.md) folder holds an offline study: can we estimate where the satellites will record a new detection on the next UTC day? It uses H3 hexagons, LightGBM, two years of NASA FIRMS detections and NOAA weather forecasts issued the day before. [The latest report](ml/INPUTS.md) compares every test so far. The final test has not been run yet.
+The [`ml/`](ml/README.md) folder holds an offline study: can we estimate where the satellites will record a new detection on the next UTC day? It uses H3 hexagons, LightGBM, two years of NASA FIRMS detections and NOAA weather forecasts issued the day before. [The latest report](ml/INPUTS.md) compares every test so far, and [another one](ml/AHEAD.md) measures how much is lost by looking further ahead. The final test has not been run yet.
 
-Once a day, a second job uses the chosen model to store a forecast of the day that has just started. A stored forecast never changes, so it can be checked later. On preview deployments, the globe can show it as violet hexagons, lighter where the chance is higher; while it is on, the detections only appear up close. To see it locally, run the API with `FORECAST_LAYER=on` and the Vite dev server. It is a forecast of satellite detections, not of fire and not a fire risk.
+Once a day, a second job stores a forecast of the day that has just started and of each of the next three, with one model per day. The screen shows only the next three: tomorrow comes first. A stored forecast never changes, so it can be checked later. On preview deployments, the globe can show it as violet hexagons, lighter where the chance is higher; while it is on, the detections only appear up close. To see it locally, run the API with `FORECAST_LAYER=on` and the Vite dev server. It is a forecast of satellite detections, not of fire and not a fire risk.
 
 ## Project links
 
