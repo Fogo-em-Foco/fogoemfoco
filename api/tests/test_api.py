@@ -6,6 +6,7 @@ import re
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 from fastapi.responses import FileResponse
@@ -328,6 +329,29 @@ def test_each_public_address_keeps_its_own_language(tmp_path: Path) -> None:
     # No endereço de teste, os dois idiomas continuam juntos.
     assert answer("fogoemfoco.vercel.app", "/pt/") == "page pt"
     assert client.get("/en/nothing", headers={"Host": portuguese}).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("host", "home"),
+    [("fogoemfoco.ferds.dev", "/pt/"), ("fireinfocus.ferds.dev", "/en/")],
+)
+def test_search_engines_get_the_page_of_each_public_address(host: str, home: str) -> None:
+    client = TestClient(main_module.app)
+    robots = client.get("/robots.txt", headers={"Host": host})
+    assert robots.headers["content-type"].startswith("text/plain")
+    assert f"Sitemap: https://{host}/sitemap.xml" in robots.text and "Disallow" not in robots.text
+    sitemap = client.get("/sitemap.xml", headers={"Host": host})
+    assert sitemap.headers["content-type"].startswith("application/xml")
+    assert [item.text for item in ElementTree.fromstring(sitemap.content).iter() if item.tag.endswith("}loc")] == [
+        f"https://{host}{home}"
+    ]
+    assert client.head("/sitemap.xml", headers={"Host": host}).status_code == 200
+
+
+def test_other_addresses_have_no_sitemap() -> None:
+    client = TestClient(main_module.app)
+    for path in ("/robots.txt", "/sitemap.xml"):
+        assert client.get(path, headers={"Host": "fogoemfoco.vercel.app"}).status_code == 404
 
 
 @pytest.mark.parametrize(("minutes_left", "status"), [(3, 200), (30, 422)])

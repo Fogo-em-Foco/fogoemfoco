@@ -409,6 +409,33 @@ async def root(request: Request) -> RedirectResponse | dict:
     return {"app": "Fogo-em-Foco API", "docs": "/docs", "build": "web/dist ausente"}
 
 
+def _site_address(request: Request) -> str:
+    """https://endereço/idioma/ do site público. Os outros endereços ficam fora dos buscadores."""
+    language = host_language(request.headers)
+    if language is None:
+        raise HTTPException(status_code=404)
+    return f"https://{SITE_HOSTS[language]}/{language}/"
+
+
+@app.api_route("/robots.txt", methods=["GET", "HEAD"])
+async def robots(request: Request) -> Response:
+    # /api fica liberado: sem os dados, o buscador veria a página vazia.
+    site = _site_address(request).rsplit("/", 2)[0]
+    return Response(f"User-agent: *\nAllow: /\n\nSitemap: {site}/sitemap.xml\n", media_type="text/plain")
+
+
+@app.api_route("/sitemap.xml", methods=["GET", "HEAD"])
+async def sitemap(request: Request) -> Response:
+    # Só a página inicial: os dias apontam para ela como oficial (canonical).
+    return Response(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        f"  <url><loc>{_site_address(request)}</loc></url>\n"
+        "</urlset>\n",
+        media_type="application/xml",
+    )
+
+
 class SiteFiles(StaticFiles):
     """O site: uma página por idioma, também nos endereços com data.
 
