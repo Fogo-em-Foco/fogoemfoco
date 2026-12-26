@@ -1,42 +1,87 @@
-import type { CustomLayerInterface, Map as MapboxMap } from 'mapbox-gl'
+import type { CustomLayerInterface, ImageSource, Map as MapboxMap } from 'mapbox-gl'
 import { windAt, type WindField } from '../data/wind'
 
-/* Riscos que correm na direção do vento. São desenhados dentro do globo, embaixo dos nomes e das
-   detecções: não as escondem e não recebem cliques. O movimento é acelerado para ser visível. */
+/* O vento como no earth.nullschool.net: linhas finas que andam devagar, deixam um rastro que se apaga e
+   ficam mais claras onde o vento é forte. Um fundo de cor, leve, só aparece no vento forte. Os números vêm do
+   código aberto dele (MIT, Cameron Beccario). Tudo dentro do globo, embaixo dos nomes e das detecções. */
 
 const LAYER = 'wind'
+const SPEED = 'wind-speed'
 const CREDIT = 'wind-credit'
 
-/** Pontos do rastro e o tempo entre eles: cada risco mostra os últimos 0,8 s do caminho. */
-const TRAIL = 17
-const TRAIL_STEP_S = 0.05
-const LIFE_S = { min: 2, spread: 2.5 }
-const FADE_S = { in: 0.35, out: 0.6 }
+/** Pontos do rastro e o tempo entre eles: cada linha mostra os últimos 3 s do caminho. */
+const TRAIL = 16
+const TRAIL_STEP_S = 0.2
+const LIFE_S = { min: 4, spread: 1.5 }
+const FADE_S = { in: 0.2, out: 1 }
 const LIMIT_LATITUDE = 84
-const STREAKS = { min: 130, max: 1600 }
-/** Com o globo inteiro na tela o risco é mais fino e curto, para não cobrir o mapa; de perto, cresce.
-    Largura com a borda escura e área de mapa para cada risco, em pixels, e fração da velocidade. */
-const FAR = { zoom: 1.6, width: 4, speed: 0.8, area: 560 }
-const NEAR = { zoom: 4.5, width: 4.8, speed: 1, area: 950 }
-/** Quanto o zoom pode mudar durante a vida de um risco: o rastro antigo ficaria fora de escala.
-    Cada risco tem o seu limite, e quem sai volta em momentos diferentes: juntos, piscariam. */
+const STREAKS = { min: 300, max: 3500 }
+/** Área de mapa para cada linha e espessura, em pixels. */
+const AREA = 82
+const WIDTH = 1.7
+/** Do cinza ao branco: o vento mais forte que isto não fica mais claro. */
+const BRIGHTEST_MS = 17
+const strengthOf = (metersPerSecond: number) => (85 + 170 * Math.min(1, metersPerSecond / BRIGHTEST_MS)) / 255
+/** Quanto o zoom pode mudar durante a vida de uma linha: o rastro antigo ficaria fora de escala.
+    Cada uma tem o seu limite, e quem sai volta em momentos diferentes: juntas, piscariam. */
 const zoomDrift = (index: number) => 0.4 + ((index % 16) / 15) * 0.5
 const COMEBACK_S = 1.2
+/** Em quantos quadros todas as linhas são conferidas. */
+const CHECK_FRAMES = 24
 
-/** Pixels por segundo na tela, em qualquer zoom. A brisa também precisa andar à vista, então a
-    velocidade não é proporcional: só cresce com o vento. */
-export const screenSpeed = (metersPerSecond: number) =>
-  metersPerSecond < 0.2 ? 0 : 20 + 10 * metersPerSecond ** 0.75
+/** Pixels por segundo na tela, proporcional ao vento. Cresce com o globo, até um limite: de muito perto
+    as linhas atravessariam a tela. */
+export const screenSpeed = (metersPerSecond: number, pixelsPerDegree: number, height: number) =>
+  Math.min(4, (pixelsPerDegree * Math.min(height, (360 / Math.PI) * pixelsPerDegree)) / 2400) * metersPerSecond
+
+/** O fundo de cor, em m/s: antes do primeiro valor não aparece, no segundo chega ao verde e para.
+    Amarelo e vermelho ficam de fora: são as cores das detecções. */
+export const COLOR_FROM_MS = 15 / 3.6
+export const COLOR_FULL_MS = 50 / 3.6
+export const speedCover = (metersPerSecond: number) =>
+  Math.min(1, Math.max(0, (metersPerSecond - COLOR_FROM_MS) / (COLOR_FULL_MS - COLOR_FROM_MS)))
+
+/** Do azul ao verde. */
+export function speedColor(metersPerSecond: number): [number, number, number] {
+  const angle = (Math.min(metersPerSecond, COLOR_FULL_MS) / 45) * 1.25 * Math.PI
+  return [0, Math.round(Math.sin(angle) * 165), Math.round(Math.cos(angle) * 165)]
+}
 
 /** Do melhor para o mais leve: intervalo entre quadros e fração dos riscos. Desce um degrau quando
     a máquina não acompanha. */
 const LEVELS = [
   { interval: 16, share: 1 },
+  { interval: 16, share: 0.6 },
   { interval: 33, share: 0.6 },
   { interval: 33, share: 0.35 },
   { interval: 33, share: 0.2 },
 ]
 const FRAMES_MEASURED = 40
+
+/** Escolhe o degrau pelo tempo entre quadros, em ms. */
+export class Pace {
+  level: number
+  private gaps: number[] = []
+  private slow = 0
+
+  constructor(level: number) {
+    this.level = level
+  }
+
+  add(gap: number) {
+    // Aba escondida. Um aparelho muito lento fica abaixo disto e precisa ser medido.
+    if (gap > 1000) return
+    if (this.gaps.push(gap) < FRAMES_MEASURED) return
+    const median = this.gaps.sort((a, b) => a - b)[FRAMES_MEASURED / 2]
+    this.gaps = []
+    // Um engasgo ao carregar não conta: só desce se a lentidão se repetir.
+    this.slow = median > Math.max(24, LEVELS[this.level].interval * 1.4) ? this.slow + 1 : 0
+    if (this.slow < 2 || this.level === LEVELS.length - 1) return
+    this.slow = 0
+    this.level++
+  }
+}
+
 // Cada trecho leva quatro pontos (x, y), o avanço no rastro das duas pontas e a força do risco.
 const FLOATS = 11
 
@@ -105,16 +150,14 @@ void main() {
   if (length(along) < 0.01) along = end - start;
   vec2 across = normalize(vec2(-along.y, along.x));
   float progress = atEnd ? a_progress.y : a_progress.x;
-  // Cresce da cauda até perto da cabeça e se fecha na ponta.
-  float shape = smoothstep(0.0, 0.8, progress) * (1.0 - 0.65 * smoothstep(0.92, 1.0, progress));
   v_side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0;
-  v_half = 0.6 + (u_width * 0.5 - 0.6) * shape;
-  v_alpha = seen * pow(progress, 1.4);
+  // Espessura igual do começo ao fim: o rastro só se apaga, 3% a cada 40 ms.
+  v_half = u_width * 0.5;
+  v_alpha = seen * 0.8 * pow(0.97, (1.0 - progress) * 75.0) * smoothstep(0.0, 0.2, progress);
   vec4 position = atEnd ? to : from;
   gl_Position = vec4(position.xy / position.w + across * v_side * v_half * 2.0 / u_viewport, 0.0, 1.0);
 }`
 
-// Miolo claro com borda escura: aparece sobre o oceano, a areia e o gelo.
 const FRAGMENT = `#version 300 es
 precision highp float;
 in float v_side;
@@ -122,11 +165,7 @@ in float v_half;
 in float v_alpha;
 out vec4 color;
 void main() {
-  float away = abs(v_side) * v_half;
-  float inner = v_half * 0.5;
-  float core = 1.0 - smoothstep(inner - 0.45, inner + 0.45, away);
-  float edge = (1.0 - smoothstep(v_half - 0.9, v_half, away)) * 0.6 * (1.0 - core);
-  color = vec4(vec3(0.95, 0.98, 1.0) * core + vec3(0.02, 0.04, 0.1) * edge, core + edge) * v_alpha;
+  color = vec4(1.0 - smoothstep(v_half - 0.7, v_half, abs(v_side) * v_half)) * v_alpha;
 }`
 
 function multiply(a: ArrayLike<number>, b: ArrayLike<number>): number[] {
@@ -172,12 +211,13 @@ class WindLayer implements CustomLayerInterface {
   field: WindField
 
   private map: MapboxMap
-  private level: number
+  private pace: Pace
   private count = 0
   private longitude = new Float64Array(STREAKS.max)
   private latitude = new Float64Array(STREAKS.max)
   private age = new Float64Array(STREAKS.max)
   private life = new Float64Array(STREAKS.max)
+  private force = new Float32Array(STREAKS.max)
   private bornZoom = new Float64Array(STREAKS.max)
   private trail = new Float32Array(STREAKS.max * TRAIL * 2)
   private vertices = new Float32Array(STREAKS.max * (TRAIL - 1) * FLOATS)
@@ -185,14 +225,14 @@ class WindLayer implements CustomLayerInterface {
   private camera: [number, number, number] | null = null
   private lastFrame = 0
   private sinceStep = 0
-  private gaps: number[] = []
+  private turn = 0
   private timer: number | undefined
 
   constructor(map: MapboxMap, field: WindField) {
     this.map = map
     this.field = field
     // Celular e tablet começam mais leves.
-    this.level = window.matchMedia('(pointer: coarse)').matches ? 1 : 0
+    this.pace = new Pace(window.matchMedia('(pointer: coarse)').matches ? 2 : 0)
   }
 
   onAdd(_: MapboxMap, gl: WebGL2RenderingContext) {
@@ -256,13 +296,8 @@ class WindLayer implements CustomLayerInterface {
     const { clientWidth, clientHeight } = this.map.getContainer()
     // De longe, o globo é um disco menor que a tela.
     const disc = Math.PI * (1 / (RADIANS * this.degreesPerPixel())) ** 2
-    const full = Math.min(STREAKS.max, Math.min(disc, clientWidth * clientHeight) / this.byZoom('area'))
-    return Math.round(Math.max(STREAKS.min, full * LEVELS[this.level].share))
-  }
-
-  private byZoom(value: 'width' | 'speed' | 'area'): number {
-    const share = Math.min(1, Math.max(0, (this.map.getZoom() - FAR.zoom) / (NEAR.zoom - FAR.zoom)))
-    return FAR[value] + (NEAR[value] - FAR[value]) * share
+    const full = Math.min(STREAKS.max, Math.min(disc, clientWidth * clientHeight) / AREA)
+    return Math.round(Math.max(STREAKS.min, full * LEVELS[this.pace.level].share))
   }
 
   /** Graus por pixel no meio da tela, medidos no próprio mapa: globo e mapa plano têm escalas diferentes. */
@@ -298,12 +333,13 @@ class WindLayer implements CustomLayerInterface {
   }
 
   /** Sem lugar no globo, o risco espera o próximo passo. */
-  private birth(index: number) {
+  private birth(index: number, comeback = false) {
     const place = this.pick()
     const { lng, lat } = place ?? { lng: 0, lat: 0 }
     this.longitude[index] = lng
     this.latitude[index] = lat
-    this.age[index] = 0
+    // Idade negativa: anda sem aparecer até a sua vez.
+    this.age[index] = place && comeback ? -Math.random() * COMEBACK_S : 0
     this.life[index] = place ? LIFE_S.min + Math.random() * LIFE_S.spread : 0
     this.bornZoom[index] = this.map.getZoom()
     const start = index * TRAIL * 2
@@ -313,11 +349,12 @@ class WindLayer implements CustomLayerInterface {
     }
   }
 
-  private move(index: number, seconds: number, scale: number) {
+  private move(index: number, seconds: number, degreesPerPixel: number, height: number) {
     const latitude = this.latitude[index]
     const [east, north] = windAt(this.field, this.longitude[index], latitude)
     const wind = Math.hypot(east, north)
-    const degrees = wind > 0 ? (screenSpeed(wind) / wind) * scale * seconds : 0
+    this.force[index] = strengthOf(wind)
+    const degrees = wind > 0 ? (screenSpeed(wind, 1 / degreesPerPixel, height) / wind) * degreesPerPixel * seconds : 0
     this.longitude[index] += (east * degrees) / Math.cos(latitude * RADIANS)
     this.latitude[index] += north * degrees
     this.age[index] += seconds
@@ -340,7 +377,8 @@ class WindLayer implements CustomLayerInterface {
       // Idades misturadas: senão todos nasceriam e sumiriam juntos.
       this.age[this.count] = Math.random() * this.life[this.count]
     }
-    const [scale, zoom] = [this.degreesPerPixel() * this.byZoom('speed'), this.map.getZoom()]
+    const [scale, zoom] = [this.degreesPerPixel(), this.map.getZoom()]
+    const height = this.map.getContainer().clientHeight
     // O rastro anda pelo tempo, e não por quadro: com quadros lentos ele piscaria.
     for (let left = seconds; left > 0; ) {
       const piece = Math.min(left, TRAIL_STEP_S - this.sinceStep)
@@ -349,22 +387,20 @@ class WindLayer implements CustomLayerInterface {
       const step = this.sinceStep >= TRAIL_STEP_S - 1e-9
       if (step) this.sinceStep = 0
       for (let index = 0; index < this.count; index++) {
-        this.move(index, piece, scale)
+        this.move(index, piece, scale, height)
         if (!step) continue
         const old = this.age[index] >= this.life[index]
-        const lost =
-          Math.abs(zoom - this.bornZoom[index]) >= zoomDrift(index) ||
-          !this.visible(this.longitude[index], this.latitude[index])
+        const lost = Math.abs(zoom - this.bornZoom[index]) >= zoomDrift(index)
         if (!old && !lost) this.shift(index)
-        else if (index < wanted) {
-          this.birth(index)
-          // Idade negativa: anda sem aparecer até a sua vez.
-          if (lost && this.life[index] > 0) this.age[index] = -Math.random() * COMEBACK_S
-        }
+        else if (index < wanted) this.birth(index, lost)
         // Riscos a mais saem no fim da vida deles, sem sumir de uma vez.
         else this.life[index] = 0
       }
     }
+    // Quem saiu da tela renasce nela. Alguns por quadro: perguntar ao mapa por todos de uma vez pesa.
+    this.turn = (this.turn + 1) % CHECK_FRAMES
+    for (let index = this.turn; index < Math.min(this.count, wanted); index += CHECK_FRAMES)
+      if (!this.visible(this.longitude[index], this.latitude[index])) this.birth(index, true)
   }
 
   private fill(): number {
@@ -390,19 +426,15 @@ class WindLayer implements CustomLayerInterface {
         // De 0, na cauda, a 1, na cabeça; desliza entre duas casas para a cauda sumir sem degraus.
         this.vertices[at++] = Math.max(0, (place - passed) / (TRAIL - 1 - passed))
         this.vertices[at++] = Math.max(0, (place + 1 - passed) / (TRAIL - 1 - passed))
-        this.vertices[at++] = strength
+        this.vertices[at++] = strength * this.force[index]
       }
     }
     return at / FLOATS
   }
 
   private measure(gap: number) {
-    // Aba escondida ou mapa em voo não dizem nada sobre a máquina.
-    if (gap > 500 || this.map.isMoving()) return
-    if (this.gaps.push(gap) < FRAMES_MEASURED) return
-    const median = this.gaps.sort((a, b) => a - b)[FRAMES_MEASURED / 2]
-    this.gaps = []
-    if (median > Math.max(24, LEVELS[this.level].interval * 1.4) && this.level < LEVELS.length - 1) this.level++
+    // Mapa em voo não diz nada sobre a máquina.
+    if (!this.map.isMoving()) this.pace.add(gap)
   }
 
   render(
@@ -437,7 +469,7 @@ class WindLayer implements CustomLayerInterface {
     gl.uniform2f(uniform('u_center'), center?.[0] ?? middle.lng / 360 + 0.5, center?.[1] ?? mercatorY(middle.lat))
     gl.uniform1f(uniform('u_ratio'), globe ? (ratio ?? 1) : 1)
     gl.uniform2f(uniform('u_viewport'), clientWidth, clientHeight)
-    gl.uniform1f(uniform('u_width'), this.byZoom('width'))
+    gl.uniform1f(uniform('u_width'), WIDTH)
     gl.disable(gl.DEPTH_TEST)
     gl.disable(gl.STENCIL_TEST)
     gl.disable(gl.CULL_FACE)
@@ -447,11 +479,34 @@ class WindLayer implements CustomLayerInterface {
     gl.bindVertexArray(null)
 
     window.clearTimeout(this.timer)
-    const { interval } = LEVELS[this.level]
+    const { interval } = LEVELS[this.pace.level]
     if (interval <= 16) this.map.triggerRepaint()
     // O quadro sai no próximo sinal da tela: pede um pouco antes.
     else this.timer = window.setTimeout(() => this.map.triggerRepaint(), interval - 10)
   }
+}
+
+/** O mundo inteiro pintado pela velocidade, na mesma projeção da imagem da Terra. */
+const SPEED_SIZE = 512
+function speedImage(field: WindField): string | null {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = SPEED_SIZE
+  const context = canvas.getContext('2d')
+  if (!context) return null
+  const image = context.createImageData(SPEED_SIZE, SPEED_SIZE)
+  for (let row = 0, at = 0; row < SPEED_SIZE; row++) {
+    const latitude = (2 * Math.atan(Math.exp((0.5 - (row + 0.5) / SPEED_SIZE) * 2 * Math.PI)) - Math.PI / 2) / RADIANS
+    for (let column = 0; column < SPEED_SIZE; column++) {
+      const speed = Math.hypot(...windAt(field, ((column + 0.5) / SPEED_SIZE) * 360 - 180, latitude))
+      const [red, green, blue] = speedColor(speed)
+      image.data[at++] = red
+      image.data[at++] = green
+      image.data[at++] = blue
+      image.data[at++] = 255 * speedCover(speed)
+    }
+  }
+  context.putImageData(image, 0, 0)
+  return canvas.toDataURL()
 }
 
 const layers = new WeakMap<MapboxMap, WindLayer>()
@@ -460,11 +515,18 @@ const layers = new WeakMap<MapboxMap, WindLayer>()
 export function showWind(map: MapboxMap, field: WindField | null) {
   const current = layers.get(map)
   if (current && field) {
-    if (current.field !== field) current.update(field)
+    if (current.field === field) return
+    current.update(field)
+    const url = speedImage(field)
+    if (url) (map.getSource(SPEED) as ImageSource | undefined)?.updateImage({ url })
     return
   }
   if (current) {
     map.removeLayer(LAYER)
+    if (map.getLayer(SPEED)) {
+      map.removeLayer(SPEED)
+      map.removeSource(SPEED)
+    }
     map.removeLayer(CREDIT)
     map.removeSource(CREDIT)
     layers.delete(map)
@@ -474,6 +536,14 @@ export function showWind(map: MapboxMap, field: WindField | null) {
   layers.set(map, layer)
   // Embaixo dos nomes, e portanto também das trajetórias e das detecções.
   map.addLayer(layer, map.getStyle()?.layers.find(({ type }) => type === 'symbol')?.id ?? 'hotspots-glow')
+  const url = speedImage(field)
+  if (url) {
+    const edge = 85.0511
+    map.addSource(SPEED, { type: 'image', url, coordinates: [[-180, edge], [180, edge], [180, -edge], [-180, -edge]] })
+    // Embaixo das fronteiras, e leve: o assunto do globo são as detecções.
+    const borders = map.getStyle()?.layers.find(({ id }) => /^(tunnel|road|admin)-/.test(id))?.id ?? LAYER
+    map.addLayer({ id: SPEED, type: 'raster', source: SPEED, paint: { 'raster-opacity': 0.6, 'raster-fade-duration': 0 } }, borders)
+  }
   // O Mapbox só credita fontes em uso: esta é vazia e existe pelo crédito.
   map.addSource(CREDIT, {
     type: 'geojson',

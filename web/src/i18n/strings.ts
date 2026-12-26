@@ -70,6 +70,10 @@ const en = {
   windTitle: 'Wind',
   windNote:
     'The streaks show where the wind is blowing, 10\u00a0m above the ground. The faster they move, the stronger the wind.',
+  windSpeed: 'Wind speed',
+  windSpeedFrom: '15 km/h',
+  windSpeedTo: '50 km/h or more',
+  windNoColor: 'No color: wind below 15 km/h.',
   windToday: (time: string) => `NOAA forecast for ${time}.`,
   windDay: (time: string) => `NOAA estimate for ${time}.`,
   windLoading: 'Loading wind…',
@@ -288,6 +292,10 @@ const pt: Strings = {
   windTitle: 'Vento',
   windNote:
     'Os riscos mostram para onde o vento sopra, a 10\u00a0m do chão. Quanto mais rápidos, mais forte é o vento.',
+  windSpeed: 'Velocidade do vento',
+  windSpeedFrom: '15 km/h',
+  windSpeedTo: '50 km/h ou mais',
+  windNoColor: 'Sem cor: vento abaixo de 15 km/h.',
   windToday: (time) => `Previsão da NOAA para ${time}.`,
   windDay: (time) => `Estimativa da NOAA para ${time}.`,
   windLoading: 'Carregando vento…',
