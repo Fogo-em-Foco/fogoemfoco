@@ -107,7 +107,7 @@ function App() {
     loading: t.globeLoading,
     ready: null,
     unavailable: `${t.globeUnavailable} ${totals}`.trim(),
-    unsupported: `${t.globeUnsupported} ${totals}`.trim(),
+    unsupported: null,
   }[globe]
 
   return (
@@ -174,6 +174,14 @@ function App() {
         <p className="globe-message" role="status">
           {message}
         </p>
+        {/* Sem WebGL, como no robô do Google, a apresentação do site no lugar de uma tela de erro. */}
+        {globe === 'unsupported' && (
+          <div className="about">
+            {t.about.map((text) => (
+              <p key={text}>{text}</p>
+            ))}
+          </div>
+        )}
         {selected && <DetectionDetail spot={selected} onClose={closeDetail} onBack={backToDefaultView} />}
       </main>
       {motionNotice && <MotionNotice onClose={closeMotionNotice} />}
