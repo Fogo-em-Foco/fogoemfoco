@@ -33,21 +33,22 @@ def with_store(scenario):
             store = PostgresForecastStore(conn)
             await store.apply_forecast_schema()
             await store.apply_forecast_schema()  # idempotente
-            await conn.execute("TRUNCATE hex_days, forecasts")
+            await conn.execute("TRUNCATE hex_days, forecasts, forecasts_ahead")
             return await scenario(store)
 
     return asyncio.run(run())
 
 
-def test_the_site_reads_the_stored_forecast_or_nothing() -> None:
+def test_the_site_reads_the_newest_forecast_that_existed_or_nothing() -> None:
     async def scenario(store: PostgresForecastStore):
-        await store.save_forecast(DAY, "v1", AT, pack_probability(np.array([0.1, 0.5, 1.0])))
-        return await store.saved_forecast(DAY), await store.saved_forecast(DAY - timedelta(days=1))
+        for lead in (4, 2):
+            await store.save_ahead(DAY, lead, f"v1+{lead}", AT, pack_probability(np.array([0.1, 0.5, lead / 4])))
+        return [await store.saved_ahead(DAY, lead) for lead in (2, 3, 4)], await store.saved_ahead(DAY - timedelta(days=1), 2)
 
-    saved, missing = with_store(scenario)
-    assert (saved.model_version, saved.weather_run) == ("v1", AT)
-    assert unpack_probability(saved.probability).tolist() == [0.1, 0.5, 1.0]
-    assert missing is None
+    found, missing = with_store(scenario)
+    assert [one.lead for one in found] == [2, 4, 4] and missing is None
+    assert (found[0].model_version, found[0].weather_run) == ("v1+2", AT)
+    assert unpack_probability(found[0].probability).tolist() == [0.1, 0.5, 0.5]
 
 
 def test_the_two_halves_of_a_day_arrive_in_any_order_and_come_back_equal() -> None:
@@ -91,6 +92,18 @@ def test_a_forecast_is_written_once() -> None:
     first, second, has, next_day, rows = with_store(scenario)
     assert (first, second, has, next_day, len(rows)) == (True, False, True, False, 1)
     assert unpack_probability(bytes(rows[0]["probability"])).tolist() == [0.1234, 1.0]
+
+
+def test_the_next_days_are_written_once_for_each_distance() -> None:
+    async def scenario(store: PostgresForecastStore):
+        packed = pack_probability(np.array([0.5]))
+        done = [await store.save_ahead(DAY, lead, "v1", AT, packed) for lead in (2, 3, 2)]
+        stored = [await store.leads_stored(DAY - timedelta(days=n)) for n in (1, 2, 3)]
+        with pytest.raises(psycopg.errors.CheckViolation):
+            await store.save_ahead(DAY, 1, "v1", AT, packed)
+        return done, stored, await store.has_forecast(DAY)
+
+    assert with_store(scenario) == ([True, True, False], [set(), {2}, {3}], False)
 
 
 def test_the_cleaning_removes_old_weather_and_never_detections() -> None:

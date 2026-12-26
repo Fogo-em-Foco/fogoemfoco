@@ -29,5 +29,20 @@ CREATE TABLE IF NOT EXISTS forecasts (
 
 ALTER TABLE forecasts ALTER COLUMN probability SET STORAGE EXTERNAL;
 
+-- As dos próximos dias (DEC-045). ``lead``: quantos dias depois do último dia completo; 2 é amanhã.
+-- O mesmo dia é previsto três vezes, cada vez de mais perto. Depois de gravada, nenhuma muda.
+CREATE TABLE IF NOT EXISTS forecasts_ahead (
+    day           DATE        NOT NULL,
+    lead          SMALLINT    NOT NULL CHECK (lead BETWEEN 2 AND 4),
+    model_version TEXT        NOT NULL,
+    weather_run   TIMESTAMPTZ NOT NULL,
+    probability   BYTEA       NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (day, lead)
+);
+
+ALTER TABLE forecasts_ahead ALTER COLUMN probability SET STORAGE EXTERNAL;
+
 ALTER TABLE hex_days ENABLE ROW LEVEL SECURITY;
 ALTER TABLE forecasts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE forecasts_ahead ENABLE ROW LEVEL SECURITY;
